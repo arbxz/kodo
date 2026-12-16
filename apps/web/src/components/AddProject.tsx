@@ -143,7 +143,7 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
                     setPicked(next);
                   }}
                 />
-                <span style={{ flex: 1 }}>
+                <span className="pick-text">
                   <b>{f.name}</b>{" "}
                   <span className="mono dim" style={{ fontSize: 12 }}>
                     {f.path}

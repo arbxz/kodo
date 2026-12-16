@@ -51,7 +51,7 @@ export function App() {
         </nav>
         <span className="spacer" />
         <span className="live label" title="Changes, including Claude's, appear as they happen">
-          <span className="mark" style={{ background: live ? "var(--accent)" : "var(--line)" }} aria-hidden="true" /> {live ? "Live" : "Offline"}
+          <span className="mark" style={{ background: live ? "var(--accent)" : "var(--line)" }} aria-hidden="true" /> <span className="live-text">{live ? "Live" : "Offline"}</span>
         </span>
       </header>
       <main className="main">

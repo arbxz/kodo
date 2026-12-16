@@ -130,8 +130,8 @@ export function Projects() {
           {data.map((p) => (
             <button key={p.id} className="cell" onClick={() => go("project", p.id)}>
               <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
-                <h2>
-                  <Mark /> {p.name}
+                <h2 title={p.name}>
+                  <Mark /> <span className="clamp">{p.name}</span>
                 </h2>
                 {p.needs_you && <span className="tag needs">Needs you</span>}
               </div>
@@ -152,25 +152,27 @@ export function Projects() {
                   <span className="label">Crit + high</span>
                 </span>
               </div>
-              {p.needs_you && (
-                <span className="dim" style={{ fontSize: 12 }}>
-                  {[
-                    p.advisories.critical && `${p.advisories.critical} critical`,
-                    p.advisories.high && `${p.advisories.high} high`,
-                    p.tickets.length && `flagged: ${p.tickets.join(", ")}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              )}
-              {(() => {
-                const c = cardCheck(p);
-                return c ? (
-                  <span className={`check${c.running ? " running" : c.text === "All clear" ? " clear" : " found"}`} role="status">
-                    {c.running && <RefreshCw size={12} aria-hidden="true" className="spin" />} {c.text}
+              <div className="notes">
+                {p.needs_you && (
+                  <span className="dim" style={{ fontSize: 12 }}>
+                    {[
+                      p.advisories.critical && `${p.advisories.critical} critical`,
+                      p.advisories.high && `${p.advisories.high} high`,
+                      p.tickets.length && `flagged: ${p.tickets.join(", ")}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
-                ) : null;
-              })()}
+                )}
+                {(() => {
+                  const c = cardCheck(p);
+                  return c ? (
+                    <span className={`check${c.running ? " running" : c.text === "All clear" ? " clear" : " found"}`} role="status">
+                      {c.running && <RefreshCw size={12} aria-hidden="true" className="spin" />} {c.text}
+                    </span>
+                  ) : null;
+                })()}
+              </div>
               <span className="slot label">SEO · A11y · Lighthouse: coming in v0.6</span>
             </button>
           ))}

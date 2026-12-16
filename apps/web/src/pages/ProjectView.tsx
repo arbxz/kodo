@@ -38,6 +38,7 @@ export function ProjectView() {
         ))}
       </nav>
       <section className="content">
+        <p className="project-title" aria-hidden="true">{data?.name}</p>
         <ErrorLine error={error} />
         {data && tab === "board" && <Board projectId={projectId} repos={data.repos} />}
         {data && tab === "code" && <Code projectId={projectId} />}
@@ -261,7 +262,8 @@ function Code({ projectId }: { projectId: string }) {
       <ErrorLine error={error} />
       {!data && <p className="dim">Reading git…</p>}
       {data && (
-        <table>
+        <div className="table-wrap">
+<table>
           <thead>
             <tr>
               <th>Repo</th>
@@ -291,6 +293,7 @@ function Code({ projectId }: { projectId: string }) {
             ))}
           </tbody>
         </table>
+</div>
       )}
       {data?.map((r) => (
         <div key={r.repo.id} className="stack">
@@ -349,11 +352,12 @@ function Security({ projectId }: { projectId: string }) {
               {r.repo.projects && r.repo.projects.length > 1 ? " · shared repo" : ""}
             </span>
           </h3>
-          {r.audit?.error && <p className="error">Last audit failed: {r.audit.error}. Showing the results before it.</p>}
+          {r.audit?.error && <p className="error">Last audit failed: {r.audit.error.replace(/\.+$/, "")}. Showing the results before it.</p>}
           {r.advisories.length === 0 ? (
             <p className="dim">{r.audit ? "No advisories." : "Run an audit to check this repo's dependencies."}</p>
           ) : (
-            <table>
+            <div className="table-wrap">
+<table>
               <thead>
                 <tr>
                   <th>Severity</th>
@@ -377,6 +381,7 @@ function Security({ projectId }: { projectId: string }) {
                 ))}
               </tbody>
             </table>
+</div>
           )}
         </div>
       ))}

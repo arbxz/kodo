@@ -54,7 +54,7 @@ export function Settings() {
           ))}
         </ul>
         <form
-          className="row"
+          className="row wrap"
           onSubmit={(e) => {
             e.preventDefault();
             if (draft.trim()) void save([...folders, draft.trim()]);
@@ -74,7 +74,7 @@ export function Settings() {
           Add this to Claude Desktop's config (Settings → Developer → Edit config), or run <span className="mono">claude mcp add kodo -- node &lt;path&gt;</span> for Claude Code.
           Use the full path to <span className="mono">packages/mcp/dist/bin.js</span> in your Kodo folder. Claude's changes show up here as they happen.
         </p>
-        <pre className="mono" style={{ background: "var(--panel-2)", border: "1px solid var(--line-strong)", padding: 12, overflow: "auto" }}>
+        <pre className="mono" style={{ background: "var(--panel-2)", border: "1px solid var(--line-strong)", padding: 12, overflow: "auto", maxWidth: "100%" }}>
           {MCP_SNIPPET("/path/to/kodo/packages/mcp/dist/bin.js")}
         </pre>
       </div>
