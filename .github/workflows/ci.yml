@@ -24,3 +24,16 @@ jobs:
           # personal-account repos do NOT. Get one at gitleaks.io, add it as a repo secret, then uncomment:
           # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
           # Docs: https://github.com/gitleaks/gitleaks-action#usage-example
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm -r build
+      - run: pnpm -r test
+      - run: pnpm e2e
