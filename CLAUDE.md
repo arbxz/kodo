@@ -16,7 +16,7 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 |---|---|
 | App / server | Node core with loopback HTTP + SSE; MCP stdio server |
 | Language / runtime | TypeScript, Node 24 (`>=22.18`), pnpm workspace |
-| Storage | SQLite (better-sqlite3), WAL mode |
+| Storage | SQLite via built-in `node:sqlite`, WAL mode |
 | Frontend | Tauri 2, React 19, Vite, Zustand, Lucide, dnd-kit |
 | Proxy / host (prod) | none: desktop installer |
 | Auth / billing | none: per-launch loopback token |
@@ -42,7 +42,7 @@ pnpm e2e:ui           # Playwright + axe on the desktop UI (ACCEPTANCE §7)
 ## Gotchas
 - repo-core tests create real temp git repos; they need `git` on PATH and isolate global git config (see `packages/repo-core/test/helpers`).
 - `gh` missing or signed out means CI is unknown, not "no runs".
-- better-sqlite3 is native: the core runs as a Node sidecar, never inside the webview.
+- `node:sqlite` prints an ExperimentalWarning on Node 22; tests pass `--no-warnings=ExperimentalWarning`. The core runs as a Node sidecar, never inside the webview.
 
 ## Pipeline state
 Ship pipeline, `.ship/state.yml`. Plan doc: https://claude.ai/artifact/Sshoq1EG5SA2yWciUqPyKC
