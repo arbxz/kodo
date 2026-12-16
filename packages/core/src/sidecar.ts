@@ -13,7 +13,12 @@ import type { AuditRun } from "./kodo.js";
  */
 const kodo = new Kodo({ dbFile: dbFile() });
 kodo.watchExternal();
-const api = await startApi(kodo, { port: Number(process.env.KODO_PORT) || 0, origin: process.env.KODO_ORIGIN || undefined });
+const api = await startApi(kodo, {
+  port: Number(process.env.KODO_PORT) || 0,
+  origin: process.env.KODO_ORIGIN || undefined,
+  webDir: process.env.KODO_WEB_DIR || undefined,
+  token: process.env.KODO_TOKEN || undefined,
+});
 process.stdout.write(`${JSON.stringify({ url: api.url, token: api.token })}\n`);
 
 let auditing = false;

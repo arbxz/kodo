@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -69,9 +71,8 @@ export function routes(k: Kodo): Route[] {
     route("POST", "/activity/:id/undo", ({ params }) => k.undo(Number(params.id), SOURCE)),
     route("GET", "/settings/folders", () => k.getSetting<string[]>("allowed_folders", [])),
     route("PUT", "/settings/folders", ({ body }) => {
-      const folders = Array.isArray(body.folders) ? body.folders.filter((f): f is string => typeof f === "string") : [];
-      k.setSetting("allowed_folders", folders);
-      return folders;
+      if (!Array.isArray(body.folders)) throw new KodoError("invalid", "folders must be a list of paths.");
+      return k.setAllowedFolders(body.folders as string[]);
     }),
   ];
 }
@@ -111,7 +112,46 @@ function tokenOk(header: string | undefined, token: string): boolean {
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
-export async function startApi(k: Kodo, opts: { port?: number; token?: string; origin?: string } = {}): Promise<ApiServer> {
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".json": "application/json", ".ico": "image/x-icon",
+};
+
+/** The web UI's own policy: scripts and styles from this origin only, no eval, no framing. */
+export const WEB_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+/**
+ * Serve the built web UI from webDir. index.html gets the session token in a
+ * meta tag: only this origin can read the page (no CORS), and the Host check
+ * keeps rebinding attacks out, so the token stays with the UI.
+ */
+async function serveStatic(res: http.ServerResponse, webDir: string, pathname: string, token: string): Promise<void> {
+  const root = path.resolve(webDir);
+  let file = path.resolve(root, `.${decodeURIComponent(pathname)}`);
+  if (file !== root && !file.startsWith(root + path.sep)) return send(res, 404, { error: "no_route" });
+  let stat = await fs.stat(file).catch(() => null);
+  // Client-side routes fall back to the app shell.
+  if (!stat?.isFile()) {
+    file = path.join(root, "index.html");
+    stat = await fs.stat(file).catch(() => null);
+    if (!stat) return send(res, 404, { error: "no_ui", message: "The web UI isn't built. Run pnpm -r build." });
+  }
+  const ext = path.extname(file);
+  const headers: Record<string, string> = {
+    "content-type": TYPES[ext] ?? "application/octet-stream",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+  };
+  if (ext === ".html") {
+    const html = (await fs.readFile(file, "utf8")).replace("<!--kodo-token-->", `<meta name="kodo-token" content="${token}">`);
+    res.writeHead(200, { ...headers, "content-security-policy": WEB_CSP, "cache-control": "no-store" });
+    return void res.end(html);
+  }
+  res.writeHead(200, { ...headers, "cache-control": "public, max-age=31536000, immutable" });
+  res.end(await fs.readFile(file));
+}
+
+export async function startApi(k: Kodo, opts: { port?: number; token?: string; origin?: string; webDir?: string } = {}): Promise<ApiServer> {
   const token = opts.token ?? randomBytes(32).toString("base64url");
   const table = routes(k);
   let port = 0;
@@ -124,9 +164,15 @@ export async function startApi(k: Kodo, opts: { port?: number; token?: string; o
       res.setHeader("access-control-allow-methods", "GET, POST, PATCH, PUT, DELETE");
       res.setHeader("vary", "origin");
     }
-    if (req.headers.host !== `127.0.0.1:${port}`) return send(res, 421, { error: "bad_host" });
+    if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`) return send(res, 421, { error: "bad_host" });
     if (req.method === "OPTIONS") return send(res, 204, undefined);
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
+    // With the UI served here, the API lives under /api; without it, at the root as well.
+    if (opts.webDir && !url.pathname.startsWith("/api/")) {
+      if (req.method !== "GET") return send(res, 404, { error: "no_route" });
+      return serveStatic(res, opts.webDir, url.pathname, token);
+    }
+    if (url.pathname.startsWith("/api/")) url.pathname = url.pathname.slice(4);
     // EventSource can't set headers, so /events also takes the token as a query parameter.
     const auth = url.pathname === "/events" ? `Bearer ${url.searchParams.get("token") ?? ""}` : req.headers.authorization;
     if (!tokenOk(auth, token)) return send(res, 401, { error: "unauthorized" });

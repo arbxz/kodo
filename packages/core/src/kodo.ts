@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import {
   auditProject,
@@ -178,12 +179,31 @@ export class Kodo {
     this.db.prepare("INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value));
   }
 
+  /** Replace the folders projects may come from. Each must exist; stored as realpaths, ~ expanded. */
+  async setAllowedFolders(folders: string[]): Promise<string[]> {
+    if (folders.length > 50) throw new KodoError("invalid", "At most 50 folders.");
+    const out: string[] = [];
+    for (const f of folders) {
+      const raw = text(f, "folder", 1000);
+      let real: string;
+      try {
+        real = await fs.realpath(path.resolve(expandHome(raw.trim())));
+      } catch {
+        throw new KodoError("not_found", `Folder does not exist: ${raw}`, { path: raw });
+      }
+      if (!(await fs.stat(real)).isDirectory()) throw new KodoError("invalid", `${raw} is not a folder.`, { path: raw });
+      if (!out.includes(real)) out.push(real);
+    }
+    this.setSetting("allowed_folders", out);
+    return out;
+  }
+
   /** A realpath inside an allowed folder, or path_not_allowed. */
   async allowedPath(input: string): Promise<string> {
     if (typeof input !== "string" || !input.trim()) throw new KodoError("invalid", "A path is required.");
     let real: string;
     try {
-      real = await fs.realpath(path.resolve(input));
+      real = await fs.realpath(path.resolve(expandHome(input.trim())));
     } catch {
       throw new KodoError("not_found", `Path does not exist: ${input}`, { path: input });
     }
@@ -191,7 +211,7 @@ export class Kodo {
     for (const folder of allowed) {
       let root: string;
       try {
-        root = await fs.realpath(folder);
+        root = await fs.realpath(expandHome(folder));
       } catch {
         continue;
       }
@@ -877,6 +897,12 @@ export class Kodo {
 }
 
 // ---------- validation helpers ----------
+
+function expandHome(p: string): string {
+  if (p === "~") return os.homedir();
+  if (p.startsWith("~/") || p.startsWith("~\\")) return path.join(os.homedir(), p.slice(2));
+  return p;
+}
 
 function flag(v: unknown, field: string): number {
   if (typeof v !== "boolean") throw new KodoError("invalid", `${field} should be true or false.`, { field });

@@ -14,7 +14,15 @@ function raw(port: number, opts: { method?: string; path: string; host?: string;
       (res) => {
         let buf = "";
         res.on("data", (c) => (buf += c));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, json: buf ? JSON.parse(buf) : null }));
+        res.on("end", () => {
+          let json: unknown = null;
+          try {
+            json = buf ? JSON.parse(buf) : null;
+          } catch {
+            json = buf;
+          }
+          resolve({ status: res.statusCode ?? 0, json, headers: res.headers } as never);
+        });
       },
     );
     req.on("error", reject);
@@ -36,7 +44,9 @@ describe("loopback API", async () => {
     assert.equal((await raw(api.port, { path: "/projects" })).status, 401);
     assert.equal((await raw(api.port, { path: "/projects", token: "wrong" })).status, 401);
     assert.equal((await raw(api.port, { path: "/projects", token: api.token, host: "evil.example" })).status, 421);
-    assert.equal((await raw(api.port, { path: "/projects", token: api.token, host: `localhost:${api.port}` })).status, 421);
+    assert.equal((await raw(api.port, { path: "/projects", token: api.token, host: `localhost.evil.example:${api.port}` })).status, 421);
+    assert.equal((await raw(api.port, { path: "/projects", token: api.token, host: `127.0.0.1:${api.port + 1}` })).status, 421);
+    assert.equal((await raw(api.port, { path: "/projects", token: api.token, host: `localhost:${api.port}` })).status, 200);
   });
 
   it("creates a project and ticket and maps core errors to status codes", async () => {
@@ -70,5 +80,41 @@ describe("loopback API", async () => {
     });
     assert.match(got, /"entity":"idea"/);
     assert.match(got, /"source":"claude"/);
+  });
+});
+
+describe("serving the web UI", async () => {
+  const { k } = kodo();
+  const fs = await import("node:fs");
+  const outer = (await import("./helpers/fixtures.js")).tempDir();
+  const web = `${outer}/web`;
+  fs.mkdirSync(`${web}/assets`, { recursive: true });
+  fs.writeFileSync(`${web}/index.html`, "<head><!--kodo-token--></head>");
+  fs.writeFileSync(`${web}/assets/app.js`, "console.log(1)");
+  fs.writeFileSync(`${web}/../secret.txt`, "nope");
+  const api = await startApi(k, { webDir: web });
+  after(() => api.close());
+
+  it("serves the shell with the token in a meta tag, under a strict CSP, without auth", async () => {
+    const r = (await raw(api.port, { path: "/" })) as unknown as { status: number; json: string; headers: Record<string, string> };
+    assert.equal(r.status, 200);
+    assert.ok(r.json.includes(`<meta name="kodo-token" content="${api.token}">`));
+    assert.match(r.headers["content-security-policy"], /script-src 'self';/);
+    assert.ok(!r.headers["content-security-policy"].includes("unsafe-eval"));
+    assert.equal((await raw(api.port, { path: "/board/anything" })).status, 200, "client routes fall back to the shell");
+    assert.equal((await raw(api.port, { path: "/assets/app.js" })).status, 200);
+  });
+
+  it("puts the API under /api, still behind the token and the Host check", async () => {
+    assert.equal((await raw(api.port, { path: "/api/projects" })).status, 401);
+    assert.equal((await raw(api.port, { path: "/api/projects", token: api.token })).status, 200);
+    assert.equal((await raw(api.port, { path: "/", host: "evil.example" })).status, 421);
+  });
+
+  it("never serves a file outside the web folder", async () => {
+    for (const p of ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"]) {
+      const r = (await raw(api.port, { path: p })) as unknown as { json: string };
+      assert.ok(!String(r.json).includes("nope"), p);
+    }
   });
 });

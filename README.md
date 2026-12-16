@@ -1,0 +1,36 @@
+# Kodo
+
+A local-first project tracker that Claude can drive. Each project is one repo or a group of repos.
+Kodo shows its board, tickets and epics, git state, CI and dependency advisories, plus your
+todos and ideas. Kodo reads your repositories and never writes to them.
+
+## Run it
+
+Needs Node 22.18+ (24 recommended), pnpm 10 and git. For CI status, also the GitHub CLI (`gh`), signed in.
+
+```sh
+pnpm install
+pnpm build
+pnpm start        # opens http://127.0.0.1:7420
+```
+
+Then go to **Settings**, allow the folder your code lives in (for example `~/code`), and use **Add project** to
+pick repos from it.
+
+## Connect Claude
+
+The MCP server opens the same database as the app, so anything Claude changes shows on the page right away,
+marked as Claude's in **Activity**, where you can undo it.
+
+- **Claude Code:** `claude mcp add kodo -- node /full/path/to/kodo/packages/mcp/dist/bin.js`
+- **Claude Desktop:** Settings → Developer → Edit config, then add:
+
+  ```json
+  { "mcpServers": { "kodo": { "command": "node", "args": ["/full/path/to/kodo/packages/mcp/dist/bin.js"] } } }
+  ```
+
+Then ask things like "what's blocked in Demo?", "move DEMO-2 to review", "add a todo to renew the domain",
+or "note an idea: graph view of blockers".
+
+Data lives in `~/Library/Application Support/Kodo` on macOS, `%APPDATA%\Kodo` on Windows and
+`~/.local/share/kodo` on Linux. Set `KODO_DATA_DIR` to put it somewhere else, using the same value for both the app and the MCP server.
