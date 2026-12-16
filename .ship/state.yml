@@ -1,11 +1,11 @@
 project: kodo
 type: saas
-current_phase: 2
+current_phase: 3
 pipeline_status: building
 updated: '2026-12-16'
 run_id: null
 mode: standard
-last_completed_phase: 1
+last_completed_phase: 2
 context:
   policy: .ship/context-policy.yml
   last_pack: null
@@ -32,9 +32,9 @@ phases:
       oss_verdict: true
   2_spec:
     status: done
-    gate_passed: false
-    commit_sha: null
-    checked_at: null
+    gate_passed: true
+    commit_sha: c298142b2ee8798486414b4a9740f74019e54ec8
+    checked_at: '2026-12-16T15:13:03Z'
     judge:
       score: 87
       threshold: 80
@@ -117,8 +117,9 @@ phases:
       next_queued: null
 signoffs:
 - phase: 2
-  item: "v1 scope (roadmap v0.1-v0.4, deferrals listed) and drafting-sheet visual direction approved (decision card)"
-  date: "2026-12-16"
+  item: v1 scope (roadmap v0.1-v0.4, deferrals listed) and drafting-sheet visual direction
+    approved (decision card)
+  date: '2026-12-16'
 - phase: 0
   item: positioning/ICP/category, differentiators and anti-goals approved (decision
     card)
