@@ -1,0 +1,96 @@
+# kodo — Project Reference
+
+## 1. What it is & positioning
+- **Problem it solves:** project state (tickets, todos, ideas, branches, CI, vulnerable dependencies) is spread across repos, terminals and GitHub, and Claude can't read or change it in one place.
+- **ICP (who it's for):** one developer (the owner) with several projects, each one repo or a group of repos, working with Claude Desktop and Claude Code.
+- **Category:** local-first developer project management with an MCP server.
+- **Differentiators:** projects as groups of repos; boards next to live git, CI and advisories; Claude manages everything through MCP with undo; commits shown without personal data.
+- **Honest limits:** GitHub-only CI; JS-only audits until phase 3; Windows installer first; desktop widths only.
+
+## 2. Tech stack
+| Layer | Choice | Why |
+|---|---|---|
+| Language / runtime | TypeScript, Node 24 (engines `>=22.18`) | Same as depstorm; shared core |
+| Repo tooling | pnpm workspace | Same as owner's other repos |
+| Git / CI / audits | `@arbxz/repo-core` (from depstorm: simple-git, execa, `gh`) | Reuse, tested |
+| Storage | SQLite via `better-sqlite3`, one file | Relational data (epics, links, order), easy backup |
+| Core API | Node `http` on 127.0.0.1, random port, bearer token per launch; SSE for change events | No framework needed; loopback only |
+| MCP | `@modelcontextprotocol/sdk` 1.32.2 over stdio | Same version as depstorm and oriie |
+| Desktop | Tauri 2, React 19, Vite, Zustand, Lucide, dnd-kit | Same shell as oriie; dnd-kit for accessible drag |
+| Fonts | `@fontsource-variable/familjen-grotesk`, `@fontsource-variable/geist-mono` | oriie's, self-hosted |
+| Tests | `node --test` with tsx for packages (as depstorm), vitest for the app (as oriie) | Keeps moved tests unchanged |
+| Lint | oxlint | As oriie |
+
+## 3. Repository layout
+```
+kodo/
+  packages/repo-core/   discovery, git status, CI lookup, audits, workspace cache (moved from depstorm)
+  packages/core/        Kodo domain: db schema + migrations, services, sanitizer, scheduler, HTTP API
+  packages/mcp/         stdio MCP server; tool catalog; calls packages/core in-process on the same db
+  apps/desktop/         Tauri 2 + React UI; talks to the core over loopback HTTP + SSE
+  research/             phase-1 dossier
+  docs/                 oriie design master copy, MCP guide
+```
+
+## 4. Core engine / logic
+- **Projects** group repos. Adding a folder runs repo-core discovery and proposes repos (all ticked); picking repos one by one lists every repo found under allowed folders.
+- **Boards**: one per project plus the `todos` board. Columns ordered; cards ordered by fractional index strings so a move writes one row.
+- **Dependencies**: `TicketLink(blocks)`; a ticket is blocked while any blocker is outside its board's last (Done) column. Cycles are rejected.
+- **Sanitizer**: git log runs with `--format=%h%x00%s%x00%b%x00%cI` only; `sanitizeText()` replaces emails with `[email]`, `@handles` with `@[user]`, and drops trailer lines (`Signed-off-by`, `Co-Authored-By`, `Reviewed-by`, `Acked-by`, `Tested-by`, `Reported-by`, `Suggested-by`, `Helped-by`, `Cc`). CI runs are mapped to a type without actor fields.
+- **Scheduler**: weekly audit (Monday 09:00 local, configurable); git refresh on focus and on `.git/HEAD`/refs changes; CI poll every 2 min while a run is in progress.
+- **Activity log**: every write records `{entity, before, after, source: ui|claude}`; Undo replays `before`.
+
+## 5. Lifecycle / main flow
+Open Kodo → Projects grid (health per project) → open a project → Board / Code / Security tabs. In any Claude chat: "what's blocked in kodo?", "move KODO-12 to review", "add a todo", "note an idea" → MCP tool → core → SSE event → board updates.
+
+## 6. Data model
+| Table | Purpose |
+|---|---|
+| `project` | id, name, slug, key prefix, archived_at |
+| `repo` | id, project_id, path (realpath, unique), remote, default_branch |
+| `board_column` | id, board (project id or `todos`), name, position, wip_limit |
+| `epic` | id, project_id, title, summary, status, position |
+| `ticket` | id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, position, created_at, closed_at, archived_at |
+| `ticket_link` | from_id, to_id, kind (`blocks`, `relates`); unique pair |
+| `todo` | id, title, notes, column_id, due, project_id?, position, archived_at |
+| `idea` | id, text, tags (json), project_id?, promoted_to?, created_at, archived_at |
+| `advisory` | repo_id, package, severity, url, fix, first_seen, ignored_reason |
+| `activity` | id, at, source, entity, entity_id, before (json), after (json) |
+| `setting` | key, value (allowed folders, audit schedule, you_flag) |
+All access through prepared statements; no string-built SQL.
+
+## 7. Routes & API
+Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must be `127.0.0.1:<port>`.
+- `GET /projects`, `POST /projects`, `GET/PATCH/DELETE /projects/:id`
+- `POST /projects/:id/repos`, `DELETE /repos/:id`, `POST /discover` (folder → candidate repos)
+- `GET /boards/:board`, `POST /tickets`, `PATCH /tickets/:id`, `POST /tickets/:id/move`, `POST/DELETE /links`
+- `POST /epics`, `PATCH /epics/:id`, `POST /todos`, `PATCH /todos/:id`, `POST /ideas`, `PATCH /ideas/:id`
+- `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`
+- `GET /activity`, `POST /activity/:id/undo`, `GET /events` (SSE)
+- MCP tools mirror these (see ACCEPTANCE.md §MCP and the plan doc).
+
+## 8. Auth, plans, quotas, billing
+None: single user, local. The per-launch API token is the only credential and lives in memory and in the Tauri process.
+
+## 9. Security posture
+- Loopback bind, token, Host check: blocks DNS-rebinding and other local pages.
+- Paths: only realpaths under allowed folders are accepted (as oriie's `mcp/files.ts`).
+- Child processes via execa with argument arrays, never a shell; `gh` with `GH_PROMPT_DISABLED=1`.
+- Audits may run package managers: inherit depstorm's warning; no install scripts run.
+- Tauri CSP: `default-src 'self'`, `connect-src` limited to `http://127.0.0.1:*` for the core.
+- Secrets: none stored; GitHub auth stays in `gh`.
+
+## 10. Deployment & operations
+| | Local (dev) | Staging | Production |
+|---|---|---|---|
+| Host | `pnpm dev` (Vite + core) | Unsigned installer build from CI | Installer on the owner's machine |
+| Keys | none | none | none |
+| URL | localhost | n/a | n/a |
+Release = version bump in all version files, tag, CI-built NSIS installer. Rollback = previous installer; db migrations are forward-only with a backup copy taken before each.
+
+## 11. Configuration (env vars)
+| Var | Local | Staging | Prod | Secret |
+|---|---|---|---|---|
+| `KODO_DATA_DIR` | `./.kodo-dev` | default | default (`%APPDATA%\kodo`, `~/.local/share/kodo`) | no |
+| `KODO_LOG_LEVEL` | `debug` | `info` | `info` | no |
+No secrets; `.env` is not needed.

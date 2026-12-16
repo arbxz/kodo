@@ -1,0 +1,46 @@
+# kodo — Claude Code guide
+
+Kodo is a local-first desktop app that shows each project's tickets, todos, ideas, git state, CI and
+dependency advisories, with an MCP server so Claude can manage them. A project is one repo or a group of repos.
+
+## Hard rules (must not bypass)
+The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
+- Kodo never writes to a repository. Git calls are read-only plus `fetch`; no commit, push, merge, checkout, stash or reset.
+- Commit data passes through `packages/core/src/sanitize.ts` before it leaves the core. Never ask git for author, committer or signer fields.
+- Git, CI and audit logic lives in `packages/repo-core` (moved from depstorm). Fix bugs there, and mirror the fix in depstorm until it depends on the package.
+- MCP tool list is `packages/mcp/src/catalog.ts`; every entry has a handler and a test.
+- UI uses oriie's tokens and rules (`DESIGN.md`, `docs/oriie-MASTER.md`).
+
+## Stack
+| Layer | Choice |
+|---|---|
+| App / server | Node core with loopback HTTP + SSE; MCP stdio server |
+| Language / runtime | TypeScript, Node 24 (`>=22.18`), pnpm workspace |
+| Storage | SQLite (better-sqlite3), WAL mode |
+| Frontend | Tauri 2, React 19, Vite, Zustand, Lucide, dnd-kit |
+| Proxy / host (prod) | none: desktop installer |
+| Auth / billing | none: per-launch loopback token |
+
+## Code map
+- `packages/repo-core/` — discovery, git status, CI via `gh`, audits, workspace cache (from depstorm)
+- `packages/core/` — db, services, sanitizer, scheduler, HTTP API
+- `packages/mcp/` — MCP server, tool catalog, argument validation
+- `apps/desktop/` — Tauri shell and React UI
+- `research/`, `docs/` — dossier and design master
+
+## Verification (run after changes)
+```sh
+pnpm install
+pnpm -r typecheck
+pnpm -r test
+pnpm lint
+pnpm -r build
+```
+
+## Gotchas
+- repo-core tests create real temp git repos; they need `git` on PATH and isolate global git config (see `packages/repo-core/test/helpers`).
+- `gh` missing or signed out means CI is unknown, not "no runs".
+- better-sqlite3 is native: the core runs as a Node sidecar, never inside the webview.
+
+## Pipeline state
+Ship pipeline, `.ship/state.yml`. Plan doc: https://claude.ai/artifact/Sshoq1EG5SA2yWciUqPyKC

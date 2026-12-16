@@ -1,0 +1,55 @@
+# kodo — Acceptance criteria (machine-checkable)
+
+Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = `packages/mcp`.
+
+## 0. Core promise (the #1 criterion — required, never optional)
+- **Primary path:** Given a folder holding two git repos, when the user adds it as project "Demo" and Claude
+  calls `create_ticket` then `move_ticket` over MCP, then the desktop board for Demo shows the ticket in the new
+  column within 2 seconds, and `get_project` returns both repos with branch, ahead/behind and changed counts.
+  *(e2e: `scripts/e2e-core-promise.mjs` with a temp folder and a real MCP client over stdio)*
+
+## 1. Projects and repos
+- When a folder is added, the core shall list every git repo and workspace member under it (depth 3) as candidates, all selected. *(core test, temp repos)*
+- The core shall refuse a path outside the allowed folders, after resolving symlinks, with error `path_not_allowed`. *(core test)*
+- If a repo path is already in a project, then adding it elsewhere shall fail with `repo_in_project`. *(core test)*
+
+## 2. Boards, epics, dependencies
+- New projects shall get columns Backlog, Ready, In progress, Review, Done. *(core test)*
+- Ticket keys shall be `<PREFIX>-<n>`, unique per project, never reused after archive. *(core test)*
+- If `move_ticket` targets the last column while a `blocks` link to the ticket is from a ticket not in that column, then the core shall refuse with `blocked` and name the blocker keys. *(core + mcp test)*
+- If a link would create a cycle, then the core shall refuse with `cycle`. *(core test)*
+- Moving a card shall update only the moved row (fractional position). *(core test counts writes)*
+
+## 3. Todos and ideas
+- The `todos` board shall exist without any project. *(core test)*
+- `capture_idea` shall store text up to 10,000 characters with optional tags and project. *(mcp test)*
+
+## 4. Code, CI, security
+- `get_repo_status` shall return branch, detached, upstream, ahead, behind, changed, untracked, stashes, last tag, and up to 10 recent commits. *(core test, temp repo)*
+- When `gh` is missing or signed out, CI shall be `unknown`, never `none`. *(repo-core test, as depstorm)*
+- `run_audit` shall store advisories with severity and mark those not seen in the previous audit as new. *(core test with a fake audit collector)*
+
+## 5. Privacy (hard rule)
+- The commit reader shall never request `%an %ae %cn %ce %GS %GK`. *(core test inspects the git args)*
+- Given commit messages containing emails, `@handles` and trailers (`Signed-off-by`, `Co-Authored-By`, `Reviewed-by`), no API response, MCP result, log line or cache file shall contain any of those names or emails. *(core test greps every output channel for the fixtures)*
+- CI run objects shall carry no actor or triggering-user field. *(type test + runtime key check)*
+
+## 6. MCP
+- The server shall advertise exactly the tools in `packages/mcp/src/catalog.ts`; each has a handler. *(mcp test)*
+- Unknown arguments shall be refused with `unknown_field`. *(mcp test)*
+- Every MCP write shall add an `activity` row with `source: claude`; `undo` restores the before state. *(mcp test)*
+- `archive_*` tools shall require `confirm: true`. *(mcp test)*
+- No MCP tool shall run git commands other than read commands and `fetch`. *(mcp test with a spy on the git runner)*
+
+## 7. Desktop UI
+- Every interactive element shall be reachable by keyboard with a visible 2px vermilion focus ring. *(Playwright axe + focus check)*
+- A card can be moved between columns with keyboard only (Space, arrows, Space), announced in a live region. *(Playwright)*
+- Text contrast ≥ 4.5:1, control outlines ≥ 3:1 (oriie token ratios). *(axe)*
+- Severity and CI status shall always show a word, never colour alone. *(component test)*
+
+## 8. Security
+- The core API shall bind 127.0.0.1 only and refuse requests without the launch token or with another Host. *(core test)*
+- Child processes shall be spawned with argument arrays and no shell. *(lint rule + grep in CI)*
+
+## Rules
+- A criterion without a test is not done. QA grades against this file.
