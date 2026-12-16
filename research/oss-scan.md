@@ -1,6 +1,6 @@
 # OSS reuse scan — kodo
 
-Checked 2026-12-16. Sources: each project's README on GitHub.
+Checked 2026-12-16. Sources: https://github.com/arbxz/depstorm , https://github.com/arbxz/oriie , https://github.com/MrLesk/Backlog.md ("Markdown‑native Task Manager & Kanban visualizer for any Git repository"), https://github.com/BloopAI/vibe-kanban (README heading: "Vibe Kanban is sunsetting.").
 
 **Verdict: BUILD Kodo, REUSE depstorm's core as a shared package and oriie's design system and MCP patterns.**
 No existing tool combines multi-repo projects, live git and CI state, dependency advisories and personal
