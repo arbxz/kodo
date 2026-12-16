@@ -58,6 +58,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: apps/desktop/src-tauri }
-      # tauri.conf.json lists runtime/ as a resource; tests don't need its contents.
-      - run: mkdir -p apps/desktop/src-tauri/runtime
+      # tauri.conf.json lists runtime/**/* as a resource, and the glob must match a file.
+      # The tests don't need the real contents (scripts/bundle-desktop.mjs makes them).
+      - run: mkdir -p apps/desktop/src-tauri/runtime && touch apps/desktop/src-tauri/runtime/.placeholder
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
