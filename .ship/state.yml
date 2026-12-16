@@ -116,6 +116,9 @@ phases:
       docs_updated: null
       next_queued: null
 signoffs:
+- phase: 2
+  item: "v1 scope (roadmap v0.1-v0.4, deferrals listed) and drafting-sheet visual direction approved (decision card)"
+  date: "2026-12-16"
 - phase: 0
   item: positioning/ICP/category, differentiators and anti-goals approved (decision
     card)
