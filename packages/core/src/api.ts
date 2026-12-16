@@ -38,11 +38,11 @@ export function routes(k: Kodo): Route[] {
     route("POST", "/projects", ({ body }) => k.createProject({ name: s(body.name), prefix: body.prefix as string | undefined, repoPaths: body.repoPaths as string[] | undefined }, SOURCE)),
     route("GET", "/projects/:id", ({ params }) => {
       const p = k.project(params.id);
-      return { ...p, repos: k.repos(p.id), epics: k.epics(p.id) };
+      return { ...p, repos: k.repos(p.id).map((r) => ({ ...r, projects: k.projectsOf(r.id) })), epics: k.epics(p.id) };
     }),
     route("POST", "/projects/:id/archive", ({ params, body }) => k.archiveProject(params.id, body.confirm === true, SOURCE)),
     route("POST", "/projects/:id/repos", ({ params, body }) => k.addRepos(params.id, (body.paths as string[]) ?? [], SOURCE)),
-    route("DELETE", "/repos/:id", ({ params }) => k.removeRepo(params.id, SOURCE)),
+    route("DELETE", "/projects/:id/repos/:repo", ({ params }) => k.removeRepo(params.id, params.repo, SOURCE)),
     route("POST", "/discover", ({ body }) => k.discover(s(body.folder))),
     route("GET", "/projects/:id/board", ({ params, query }) => k.board(params.id, { epic: query.get("epic") ?? undefined, priority: query.get("priority") ?? undefined, repo: query.get("repo") ?? undefined })),
     route("GET", "/projects/:id/code", ({ params, query }) => k.projectCode(params.id, { fetch: query.get("fetch") === "1" })),

@@ -47,7 +47,8 @@ Open Kodo → Projects grid (health per project) → open a project → Board / 
 | Table | Purpose |
 |---|---|
 | `project` | id, name, slug, key prefix, archived_at |
-| `repo` | id, project_id, path (realpath, unique), remote, default_branch |
+| `repo` | id, path (realpath, unique), name, remote. One row per repo however many projects use it |
+| `project_repo` | project_id, repo_id, added_at. Many-to-many: a shared backend can be in several projects |
 | `board_column` | id, board (project id or `todos`), name, position, wip_limit |
 | `epic` | id, project_id, title, summary, status, position |
 | `ticket` | id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, position, created_at, closed_at, archived_at |
@@ -62,7 +63,7 @@ All access through prepared statements; no string-built SQL.
 ## 7. Routes & API
 Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must be `127.0.0.1:<port>`.
 - `GET /projects`, `POST /projects`, `GET/PATCH/DELETE /projects/:id`
-- `POST /projects/:id/repos`, `DELETE /repos/:id`, `POST /discover` (folder → candidate repos)
+- `POST /projects/:id/repos`, `DELETE /projects/:id/repos/:repo` (unlink; the repo goes when no project uses it), `POST /discover` (folder → candidate repos)
 - `GET /boards/:board`, `POST /tickets`, `PATCH /tickets/:id`, `POST /tickets/:id/move`, `POST/DELETE /links`
 - `POST /epics`, `PATCH /epics/:id`, `POST /todos`, `PATCH /todos/:id`, `POST /ideas`, `PATCH /ideas/:id`
 - `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`

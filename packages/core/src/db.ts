@@ -22,12 +22,20 @@ const MIGRATIONS: string[] = [
   );
   CREATE TABLE repo (
     id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL REFERENCES project(id),
     path TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     remote TEXT,
     created_at TEXT NOT NULL
   );
+  -- A repo can serve several projects (a shared backend, say). Git state and
+  -- advisories belong to the repo, so they are read and audited once.
+  CREATE TABLE project_repo (
+    project_id TEXT NOT NULL REFERENCES project(id),
+    repo_id TEXT NOT NULL REFERENCES repo(id),
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, repo_id)
+  );
+  CREATE INDEX project_repo_by_repo ON project_repo(repo_id);
   CREATE TABLE board_column (
     id TEXT PRIMARY KEY,
     board TEXT NOT NULL,

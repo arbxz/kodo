@@ -42,6 +42,10 @@ pnpm e2e:ui           # Playwright + axe on the desktop UI (ACCEPTANCE §7)
 ## Gotchas
 - repo-core tests create real temp git repos; they need `git` on PATH and isolate global git config (see `packages/repo-core/test/helpers`).
 - `gh` missing or signed out means CI is unknown, not "no runs".
+- Two processes share one database (`dbFile()` in `packages/core/src/paths.ts`, `KODO_DATA_DIR` overrides): the desktop sidecar (`packages/core/src/sidecar.ts`, prints `{url, token}` on its first stdout line) and `kodo-mcp` (`packages/mcp/src/bin.ts`). The board learns of Claude's writes through `Kodo.watchExternal`, which polls `PRAGMA data_version` and turns new `activity` rows into change events. Don't replace it with an in-process emitter: the MCP server is never in the sidecar's process.
+- `kodo-mcp`'s stdout is the MCP protocol. Anything that logs must go to stderr; `logToStderr()` from repo-core does that for consola, and must run first.
+- `packages/mcp/src/catalog.ts` is the one tool list; `tools.test.ts` fails if a tool has no handler. Arguments go through `args.ts`, which refuses unknown fields.
+- A repo can be in several projects (`project_repo`). Git state and advisories hang off the repo, so they're read and audited once.
 - `node:sqlite` prints an ExperimentalWarning on Node 22; tests pass `--no-warnings=ExperimentalWarning`. The core runs as a Node sidecar, never inside the webview.
 
 ## Pipeline state
