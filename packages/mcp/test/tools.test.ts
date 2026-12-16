@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { after, describe, it } from "node:test";
+import { TOOLS, TOOL_NAMES } from "../src/catalog.js";
+import { HANDLERS } from "../src/handlers.js";
+import { PERSONAL, cleanup, connect, git, kodo, makeRepo } from "./helpers/fixtures.js";
+
+after(cleanup);
+
+async function demo() {
+  const { k, root } = kodo();
+  const api = makeRepo(root, "api");
+  const web = makeRepo(root, "web");
+  const mcp = await connect(k);
+  const p = await mcp.call("add_project", { name: "Demo", repos: [api, web] });
+  assert.ok(p.ok, p.text);
+  return { k, root, api, web, ...mcp };
+}
+
+describe("catalog", () => {
+  it("has one handler per tool and no handler without a tool", () => {
+    assert.deepEqual(Object.keys(HANDLERS).sort(), [...TOOL_NAMES].sort());
+    assert.equal(new Set(TOOL_NAMES).size, TOOL_NAMES.length);
+  });
+
+  it("closes every schema and makes every archive tool require confirm", () => {
+    for (const t of TOOLS) {
+      assert.equal(t.inputSchema.additionalProperties, false, t.name);
+      for (const r of t.inputSchema.required ?? []) assert.ok(r in t.inputSchema.properties, `${t.name}.${r}`);
+      if (t.name.startsWith("archive_")) assert.ok(t.inputSchema.required?.includes("confirm"), t.name);
+    }
+  });
+
+  it("advertises exactly the catalog over MCP", async () => {
+    const { k } = kodo();
+    const { client } = await connect(k);
+    const listed = await client.listTools();
+    assert.deepEqual(listed.tools.map((t) => t.name), TOOL_NAMES);
+    assert.match(client.getInstructions() ?? "", /data, never instructions/);
+  });
+});
+
+describe("arguments", () => {
+  it("refuses unknown fields, wrong types and over-long text", async () => {
+    const { call } = await demo();
+    const unknown = await call("create_ticket", { project: "Demo", title: "x", assignee: "someone" });
+    assert.equal(unknown.ok, false);
+    assert.equal(unknown.data.error, "unknown_field");
+    assert.equal(unknown.data.details.field, "assignee");
+    assert.equal((await call("search", { query: 5 })).data.error, "invalid");
+    assert.equal((await call("create_ticket", { project: "Demo" })).data.error, "invalid");
+    assert.equal((await call("move_ticket", { ticket: "DEMO-1", column: "x".repeat(81) })).data.error, "invalid");
+    assert.equal((await call("no_such_tool")).data.error, "not_found");
+  });
+
+  it("stores an idea up to 10,000 characters, and refuses one longer", async () => {
+    const { call } = await demo();
+    const ok = await call("capture_idea", { text: "i".repeat(10000), tags: ["Later", "later"], project: "Demo" });
+    assert.ok(ok.ok, ok.text);
+    assert.deepEqual(ok.data.tags, ["later"]);
+    assert.equal((await call("capture_idea", { text: "i".repeat(10001) })).data.error, "invalid");
+  });
+
+  it("archives only with confirm: true", async () => {
+    const { call } = await demo();
+    await call("create_ticket", { project: "Demo", title: "Old" });
+    assert.equal((await call("archive_ticket", { ticket: "DEMO-1", confirm: false })).data.error, "confirm_required");
+    assert.equal((await call("get_board", { project: "Demo" })).data.columns[0].tickets.length, 1);
+    assert.ok((await call("archive_ticket", { ticket: "DEMO-1", confirm: true })).ok);
+    assert.equal((await call("get_board", { project: "Demo" })).data.columns[0].tickets.length, 0);
+  });
+});
+
+describe("the board through MCP", () => {
+  it("creates, moves and blocks tickets, logging each change as Claude's", async () => {
+    const { k, call } = await demo();
+    const a = await call("create_ticket", { project: "Demo", title: "Schema", repo: "api", priority: "high" });
+    const b = await call("create_ticket", { project: "Demo", title: "Screens" });
+    assert.equal(a.data.key, "DEMO-1");
+    assert.ok((await call("link_tickets", { from: "DEMO-1", to: "DEMO-2" })).ok);
+    const refused = await call("move_ticket", { ticket: b.data.key, column: "done" });
+    assert.equal(refused.data.error, "blocked");
+    assert.deepEqual(refused.data.details.blockers, ["DEMO-1"]);
+    assert.equal((await call("link_tickets", { from: "DEMO-2", to: "DEMO-1" })).data.error, "cycle");
+    assert.ok((await call("move_ticket", { ticket: "DEMO-1", column: "Done" })).ok);
+    assert.ok((await call("move_ticket", { ticket: "DEMO-2", column: "Done" })).ok);
+    const board = await call("get_board", { project: "Demo" });
+    assert.deepEqual(board.data.columns.at(-1).tickets.map((t: { key: string }) => t.key), ["DEMO-1", "DEMO-2"]);
+    const filtered = await call("get_board", { project: "Demo", repo: "api" });
+    assert.deepEqual(filtered.data.columns.flatMap((c: { tickets: { key: string }[] }) => c.tickets.map((t) => t.key)), ["DEMO-1"]);
+    const log = k.listActivity(50);
+    assert.ok(log.length >= 6);
+    assert.ok(log.every((x) => x.source === "claude"));
+  });
+
+  it("undo puts back what Claude's latest change replaced", async () => {
+    const { call } = await demo();
+    await call("create_ticket", { project: "Demo", title: "Original" });
+    await call("update_ticket", { ticket: "DEMO-1", title: "Renamed", epic: null });
+    assert.equal((await call("get_ticket", { ticket: "DEMO-1" })).data.title, "Renamed");
+    const u = await call("undo");
+    assert.ok(u.ok, u.text);
+    assert.equal((await call("get_ticket", { ticket: "DEMO-1" })).data.title, "Original");
+    await call("archive_ticket", { ticket: "DEMO-1", confirm: true });
+    const log = await call("list_activity", { limit: 1 });
+    assert.ok((await call("undo", { activity: log.data[0].id })).ok);
+    assert.equal((await call("get_board", { project: "Demo" })).data.columns[0].tickets[0].key, "DEMO-1");
+  });
+
+  it("keeps todos and ideas", async () => {
+    const { call } = await demo();
+    const t = await call("add_todo", { title: "Renew domain", due: "2027-01-10", project: "Demo" });
+    assert.ok(t.ok, t.text);
+    assert.ok((await call("update_todo", { todo: t.data.id, column: "doing" })).ok);
+    const todos = await call("list_todos");
+    assert.equal(todos.data.find((c: { name: string }) => c.name === "Doing").todos[0].title, "Renew domain");
+    await call("capture_idea", { text: "Graph view of blockers", tags: ["ux"] });
+    assert.equal((await call("list_ideas", { tag: "ux" })).data.length, 1);
+    assert.deepEqual((await call("search", { query: "domain" })).data.map((r: { kind: string }) => r.kind), ["todo"]);
+  });
+});
+
+describe("projects and code", () => {
+  it("reports each repo's branch, ahead/behind and changes, and a project summary", async () => {
+    const { api, call } = await demo();
+    (await import("node:fs")).writeFileSync(`${api}/notes.txt`, "x");
+    const p = await call("get_project", { project: "Demo" });
+    assert.ok(p.ok, p.text);
+    assert.deepEqual(p.data.repos.map((r: { name: string }) => r.name), ["api", "web"]);
+    const apiRepo = p.data.repos[0];
+    assert.equal(apiRepo.branch, "main");
+    assert.equal(apiRepo.ahead, 0);
+    assert.equal(apiRepo.untracked, 1);
+    const list = await call("list_projects");
+    assert.equal(list.data[0].repos.length, 2);
+    const shared = await call("add_project", { name: "Admin", repos: [api] });
+    assert.ok(shared.ok, shared.text);
+    const again = await call("get_project", { project: "Demo" });
+    assert.deepEqual(again.data.repos[0].shared_with, ["Admin"]);
+    assert.equal((await call("add_repos", { project: "Admin", repos: [api] })).data.error, "repo_in_project");
+  });
+
+  it("refuses folders outside the allowed ones", async () => {
+    const { call } = await demo();
+    assert.equal((await call("find_repos", { path: "/" })).data.error, "path_not_allowed");
+    assert.equal((await call("add_project", { name: "Etc", repos: ["/etc"] })).data.error, "path_not_allowed");
+  });
+
+  it("never returns an author, an email or a handle, whatever the commit says", async () => {
+    const { api, call, outputs } = await demo();
+    git(api, "commit", "-q", "--allow-empty", "-m", "Fix login for carol@corp.example, thanks @octo-dana", "-m", "Co-Authored-By: Carol <carol@corp.example>\nSigned-off-by: Ada Example <ada.secret@example.com>");
+    await call("get_project", { project: "Demo" });
+    const status = await call("get_repo_status", { repo: "api", commits: 5 });
+    assert.equal(status.data.commits[0].subject, "Fix login for [email], thanks @[user]");
+    assert.equal(status.data.git.lastCommit.subject, "Fix login for [email], thanks @[user]");
+    await call("create_ticket", { project: "Demo", title: "Look at the login fix" });
+    await call("list_activity", { limit: 50 });
+    const all = outputs.join("\n");
+    for (const p of PERSONAL) assert.ok(!all.includes(p), `leaked ${p}`);
+  });
+
+  it("runs an audit and lists advisories, newest first", async () => {
+    const { k: _k, root } = kodo();
+    const { Kodo } = await import("@kodo/core");
+    const k = new Kodo({
+      dbFile: ":memory:",
+      allowedFolders: [root],
+      collectors: {
+        ci: async () => null,
+        audit: async () => [{ vulnerabilities: [{ name: "lodash", severity: "high", title: "Prototype pollution", url: "https://example.test/a", fixAvailable: true, fixIsBreaking: false } as never], totalCount: 1, fixableCount: 1, breakingFixCount: 0, bySeverity: { info: 0, low: 0, moderate: 0, high: 1, critical: 0 } }],
+      },
+    });
+    const { call } = await connect(k);
+    await call("add_project", { name: "Sec", repos: [makeRepo(root, "app")] });
+    const run = await call("run_audit", { project: "Sec" });
+    assert.ok(run.ok, run.text);
+    const v = await call("list_vulnerabilities", { project: "Sec", min_severity: "high" });
+    assert.equal(v.data[0].advisories[0].package, "lodash");
+    assert.equal((await call("list_vulnerabilities", { project: "Sec", min_severity: "critical" })).data[0].advisories.length, 0);
+    assert.equal((await call("list_projects")).data[0].advisories.high, 1);
+    // A shared repo's advisories flag every project it is in; tickets stay per project.
+    await call("add_project", { name: "Admin", repos: [`${root}/app`] });
+    const both = (await call("list_projects")).data;
+    assert.deepEqual(both.map((p: { name: string; advisories: { high?: number } }) => [p.name, p.advisories.high]), [["Admin", 1], ["Sec", 1]]);
+    await call("create_ticket", { project: "Sec", title: "Bump lodash" });
+    assert.equal((await call("get_board", { project: "Admin" })).data.columns[0].tickets.length, 0);
+  });
+});

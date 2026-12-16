@@ -49,11 +49,27 @@ describe("projects and repos", () => {
     assert.equal(await codeAsync(() => k.discover(outside)), "path_not_allowed");
   });
 
-  it("keeps a repo in one project only", async () => {
+  it("shares a repo between projects, once per project", async () => {
     const { k, root } = kodo();
-    const repo = makeRepo(root, "api");
-    await k.createProject({ name: "One", repoPaths: [repo] }, "ui");
-    assert.equal(await codeAsync(() => k.createProject({ name: "Two", repoPaths: [repo] }, "ui")), "repo_in_project");
+    const api = makeRepo(root, "shared-api");
+    const one = await k.createProject({ name: "One", repoPaths: [api] }, "ui");
+    const two = await k.createProject({ name: "Two", repoPaths: [api] }, "ui");
+    const [r1] = k.repos(one.id);
+    const [r2] = k.repos(two.id);
+    assert.equal(r1.id, r2.id, "one repo row, so it is audited once");
+    assert.deepEqual(k.projectsOf(r1.id).map((p) => p.name), ["One", "Two"]);
+    assert.deepEqual((await k.discover(root))[0].inProjects, ["One", "Two"]);
+    assert.equal(await codeAsync(() => k.addRepos("One", [api], "ui")), "repo_in_project");
+
+    // Taking it out of one project unscopes that project's tickets only.
+    const t1 = k.createTicket({ project: "One", title: "a", repo: "shared-api" }, "ui");
+    const t2 = k.createTicket({ project: "Two", title: "b", repo: "shared-api" }, "ui");
+    k.removeRepo("One", r1.id, "ui");
+    assert.equal(k.ticket(t1.key).repo_id, null);
+    assert.equal(k.ticket(t2.key).repo_id, r1.id);
+    assert.equal(k.repos(two.id).length, 1);
+    k.removeRepo("Two", r1.id, "ui");
+    assert.equal(code(() => k.repo(r1.id)), "not_found");
   });
 });
 
@@ -226,5 +242,35 @@ describe("security", () => {
     const run = await k.runAudit(id);
     assert.equal(run.error, "npm exploded");
     assert.equal(k.security(p.id)[0].advisories.length, 1);
+  });
+});
+
+describe("changes from another process", () => {
+  it("announces another connection's writes once, and its own not twice", async () => {
+    const root = tempDir();
+    const file = path.join(tempDir(), "kodo.db");
+    const { Kodo } = await import("../src/kodo.js");
+    const desktop = new Kodo({ dbFile: file, allowedFolders: [root] });
+    const claude = new Kodo({ dbFile: file });
+    try {
+      const repo = makeRepo(root, "api");
+      const p = await desktop.createProject({ name: "Demo", repoPaths: [repo] }, "ui");
+      const seen: { entity: string; id: string; source: string }[] = [];
+      desktop.events.on("change", (e) => seen.push(e));
+      desktop.watchExternal(20);
+      const mine = desktop.createTicket({ project: p.id, title: "Mine" }, "ui");
+      const t = claude.createTicket({ project: "Demo", title: "From Claude" }, "claude");
+      claude.moveTicket(t.key, { column: "Review" }, "claude");
+      await new Promise((r) => setTimeout(r, 120));
+      assert.deepEqual(seen, [
+        { entity: "ticket", id: mine.id, source: "ui" },
+        { entity: "ticket", id: t.id, source: "claude" },
+        { entity: "ticket", id: t.id, source: "claude" },
+      ]);
+      assert.equal(desktop.board(p.id).columns.find((c) => c.name === "Review")?.tickets[0]?.key, "DEMO-2");
+    } finally {
+      claude.close();
+      desktop.close();
+    }
   });
 });

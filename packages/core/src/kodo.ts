@@ -27,7 +27,7 @@ export const TODO_COLUMNS = ["To do", "Doing", "Done"];
 export const TODOS_BOARD = "todos";
 
 export interface Project { id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null }
-export interface Repo { id: string; project_id: string; path: string; name: string; remote: string | null; created_at: string }
+export interface Repo { id: string; path: string; name: string; remote: string | null; created_at: string }
 export interface Column { id: string; board: string; name: string; position: string; wip_limit: number | null }
 export interface Epic { id: string; project_id: string; title: string; summary: string; status: string; position: string; created_at: string; archived_at: string | null }
 export interface Ticket {
@@ -86,6 +86,8 @@ export class Kodo {
   readonly events = new EventEmitter();
   private readonly collect: Collectors;
   private readonly now: () => Date;
+  /** Activity ids this connection wrote, so the watcher doesn't announce them twice. */
+  private readonly ownActivity = new Set<number>();
 
   constructor(opts: KodoOptions) {
     this.db = openDb(opts.dbFile);
@@ -105,7 +107,48 @@ export class Kodo {
   }
 
   close(): void {
+    this.stopWatching?.();
     this.db.close();
+  }
+
+  private stopWatching: (() => void) | null = null;
+
+  /**
+   * Announce changes other processes made to the same database. The MCP
+   * server runs in Claude's process and the desktop sidecar in Kodo's, so
+   * the board learns of Claude's edits here: each new activity row becomes a
+   * change event, and a commit with no activity row (an audit) becomes an
+   * "external" one. PRAGMA data_version moves only on other connections'
+   * commits, so an idle poll costs one tiny query.
+   */
+  watchExternal(intervalMs = 400): () => void {
+    this.stopWatching?.();
+    const version = () => (this.db.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
+    const maxId = () => (this.db.prepare("SELECT coalesce(max(id), 0) AS m FROM activity").get() as { m: number }).m;
+    let seenVersion = version();
+    let seenId = maxId();
+    const tick = () => {
+      if (!this.db.isOpen) return;
+      const v = version();
+      const rows = this.db.prepare("SELECT id, entity, entity_id, source FROM activity WHERE id > ? ORDER BY id").all(seenId) as Row[];
+      let announced = false;
+      for (const r of rows) {
+        const id = Number(r.id);
+        seenId = Math.max(seenId, id);
+        if (this.ownActivity.delete(id)) continue;
+        announced = true;
+        this.events.emit("change", { entity: String(r.entity), id: String(r.entity_id), source: r.source as Source } satisfies ChangeEvent);
+      }
+      if (v !== seenVersion && !announced) this.events.emit("change", { entity: "external", id: "", source: "claude" } satisfies ChangeEvent);
+      seenVersion = v;
+    };
+    const timer = setInterval(tick, intervalMs);
+    timer.unref();
+    this.stopWatching = () => {
+      clearInterval(timer);
+      this.stopWatching = null;
+    };
+    return this.stopWatching;
   }
 
   private stamp(): string {
@@ -149,9 +192,10 @@ export class Kodo {
   // ---------- activity ----------
 
   private record(source: Source, entity: string, id: string, before: unknown, after: unknown): void {
-    this.db
+    const res = this.db
       .prepare("INSERT INTO activity (at, source, entity, entity_id, before, after) VALUES (?, ?, ?, ?, ?, ?)")
       .run(this.stamp(), source, entity, id, before === null ? null : JSON.stringify(before), after === null ? null : JSON.stringify(after));
+    if (this.stopWatching) this.ownActivity.add(Number(res.lastInsertRowid));
     this.events.emit("change", { entity, id, source } satisfies ChangeEvent);
   }
 
@@ -246,7 +290,26 @@ export class Kodo {
   }
 
   repos(projectId: string): Repo[] {
-    return this.db.prepare("SELECT * FROM repo WHERE project_id = ? ORDER BY name").all(projectId) as unknown as Repo[];
+    return this.db
+      .prepare("SELECT r.* FROM repo r JOIN project_repo pr ON pr.repo_id = r.id WHERE pr.project_id = ? ORDER BY r.name")
+      .all(projectId) as unknown as Repo[];
+  }
+
+  /** The projects a repo belongs to, by name. */
+  projectsOf(repoId: string): { id: string; name: string }[] {
+    return this.db
+      .prepare("SELECT p.id, p.name FROM project p JOIN project_repo pr ON pr.project_id = p.id WHERE pr.repo_id = ? AND p.archived_at IS NULL ORDER BY p.name")
+      .all(repoId) as { id: string; name: string }[];
+  }
+
+  /** A repo by id, or by name when only one repo has it. */
+  findRepo(ref: string): Repo {
+    const byId = this.db.prepare("SELECT * FROM repo WHERE id = ?").get(ref) as unknown as Repo | undefined;
+    if (byId) return byId;
+    const named = this.db.prepare("SELECT * FROM repo WHERE name = ?").all(ref) as unknown as Repo[];
+    if (named.length === 1) return named[0];
+    if (named.length > 1) throw new KodoError("invalid", `${named.length} repos are called ${ref}; use the repo's id.`, { ids: named.map((r) => r.id) });
+    throw notFound("repo", ref);
   }
 
   repo(id: string): Repo {
@@ -256,19 +319,18 @@ export class Kodo {
   }
 
   /** Repos (git roots) found under a folder, for the user or Claude to confirm. */
-  async discover(folder: string): Promise<{ path: string; name: string; members: string[]; inProject: string | null }[]> {
+  async discover(folder: string): Promise<{ path: string; name: string; members: string[]; inProjects: string[] }[]> {
     const root = await this.allowedPath(folder);
     const found = await discoverProjects([root], { ...DEFAULT_CONFIG, scanDepth: 3 });
-    const out: { path: string; name: string; members: string[]; inProject: string | null }[] = [];
+    const out: { path: string; name: string; members: string[]; inProjects: string[] }[] = [];
     for (const g of groupByRepository(found)) {
       const gitRoot = g.gitRoot ?? (await findGitRoot(g.projects[0].path));
       if (!gitRoot) continue;
-      const existing = this.db.prepare("SELECT project_id FROM repo WHERE path = ?").get(gitRoot) as { project_id: string } | undefined;
-      out.push({ path: gitRoot, name: path.basename(gitRoot), members: g.projects.map((p) => p.name), inProject: existing?.project_id ?? null });
+      out.push({ path: gitRoot, name: path.basename(gitRoot), members: g.projects.map((p) => p.name), inProjects: this.projectNamesForPath(gitRoot) });
     }
     // A plain git repo with no package.json is still a repo.
     const own = await findGitRoot(root);
-    if (own && !out.some((r) => r.path === own)) out.unshift({ path: own, name: path.basename(own), members: [], inProject: null });
+    if (own && !out.some((r) => r.path === own)) out.unshift({ path: own, name: path.basename(own), members: [], inProjects: this.projectNamesForPath(own) });
     return out;
   }
 
@@ -291,37 +353,63 @@ export class Kodo {
 
   async addRepos(projectRef: string, repoPaths: string[], source: Source): Promise<Repo[]> {
     const p = this.project(projectRef);
-    const roots = await this.checkRepoPaths(repoPaths);
+    const roots = await this.checkRepoPaths(repoPaths, p.id);
     tx(this.db, () => roots.forEach((r) => this.insertRepo(p.id, r, source)));
     return this.repos(p.id);
   }
 
-  removeRepo(repoId: string, source: Source): void {
-    const r = this.repo(repoId);
+  private projectNamesForPath(gitRoot: string): string[] {
+    const rows = this.db
+      .prepare("SELECT p.name FROM repo r JOIN project_repo pr ON pr.repo_id = r.id JOIN project p ON p.id = pr.project_id WHERE r.path = ? AND p.archived_at IS NULL ORDER BY p.name")
+      .all(gitRoot) as { name: string }[];
+    return rows.map((r) => r.name);
+  }
+
+  /**
+   * Take a repo out of one project. Its tickets there lose their repo scope.
+   * The repo itself, with its audit history, goes only when no project is
+   * left using it.
+   */
+  removeRepo(projectRef: string, repoId: string, source: Source): void {
+    const p = this.project(projectRef);
+    const r = this.repo(this.ownRepo(p.id, repoId));
     tx(this.db, () => {
-      this.db.prepare("UPDATE ticket SET repo_id = NULL WHERE repo_id = ?").run(r.id);
-      this.db.prepare("DELETE FROM advisory WHERE repo_id = ?").run(r.id);
-      this.db.prepare("DELETE FROM repo WHERE id = ?").run(r.id);
+      this.db.prepare("UPDATE ticket SET repo_id = NULL WHERE repo_id = ? AND project_id = ?").run(r.id, p.id);
+      this.db.prepare("DELETE FROM project_repo WHERE project_id = ? AND repo_id = ?").run(p.id, r.id);
+      const left = this.db.prepare("SELECT 1 FROM project_repo WHERE repo_id = ?").get(r.id);
+      if (!left) {
+        this.db.prepare("UPDATE ticket SET repo_id = NULL WHERE repo_id = ?").run(r.id);
+        this.db.prepare("DELETE FROM advisory WHERE repo_id = ?").run(r.id);
+        this.db.prepare("DELETE FROM setting WHERE key = ?").run(`audit:${r.id}`);
+        this.db.prepare("DELETE FROM repo WHERE id = ?").run(r.id);
+      }
       this.events.emit("change", { entity: "repo", id: r.id, source } satisfies ChangeEvent);
     });
   }
 
-  private async checkRepoPaths(paths: string[]): Promise<{ path: string; remote: string | null }[]> {
+  /** Realpaths of the repos' roots; refuses one already in this project, not one in another. */
+  private async checkRepoPaths(paths: string[], projectId?: string): Promise<{ path: string; remote: string | null }[]> {
     const out: { path: string; remote: string | null }[] = [];
     for (const p of paths) {
       const real = await this.allowedPath(p);
       const root = await findGitRoot(real);
       if (!root) throw new KodoError("invalid", `${p} is not inside a git repository.`, { path: p });
-      const taken = this.db.prepare("SELECT p.name FROM repo r JOIN project p ON p.id = r.project_id WHERE r.path = ?").get(root) as { name: string } | undefined;
-      if (taken) throw new KodoError("repo_in_project", `${root} already belongs to ${taken.name}.`, { path: root, project: taken.name });
+      if (projectId) {
+        const here = this.db
+          .prepare("SELECT p.name FROM repo r JOIN project_repo pr ON pr.repo_id = r.id JOIN project p ON p.id = pr.project_id WHERE r.path = ? AND p.id = ?")
+          .get(root, projectId) as { name: string } | undefined;
+        if (here) throw new KodoError("repo_in_project", `${root} is already in ${here.name}.`, { path: root, project: here.name });
+      }
       if (!out.some((o) => o.path === root)) out.push({ path: root, remote: null });
     }
     return out;
   }
 
   private insertRepo(projectId: string, r: { path: string; remote: string | null }, source: Source): void {
-    const id = randomUUID();
-    this.db.prepare("INSERT INTO repo (id, project_id, path, name, remote, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, projectId, r.path, path.basename(r.path), r.remote, this.stamp());
+    const existing = this.db.prepare("SELECT id FROM repo WHERE path = ?").get(r.path) as { id: string } | undefined;
+    const id = existing?.id ?? randomUUID();
+    if (!existing) this.db.prepare("INSERT INTO repo (id, path, name, remote, created_at) VALUES (?, ?, ?, ?, ?)").run(id, r.path, path.basename(r.path), r.remote, this.stamp());
+    this.db.prepare("INSERT OR IGNORE INTO project_repo (project_id, repo_id, added_at) VALUES (?, ?, ?)").run(projectId, id, this.stamp());
     this.events.emit("change", { entity: "repo", id, source } satisfies ChangeEvent);
   }
 
@@ -627,6 +715,8 @@ export class Kodo {
     let git: GitStatus | null = null;
     try {
       git = await this.collect.gitStatus(repo.path, { fetch: opts.fetch });
+      // The subject comes from a commit message, so it gets the same scrub as the commit list.
+      if (git.lastCommit) git = { ...git, lastCommit: { ...git.lastCommit, subject: sanitizeText(git.lastCommit.subject) } };
     } catch {
       git = null;
     }
@@ -737,7 +827,9 @@ export class Kodo {
   }
 
   private ownRepo(projectId: string, ref: string): string {
-    const r = this.db.prepare("SELECT id FROM repo WHERE project_id = ? AND (id = ? OR name = ?)").get(projectId, ref, ref) as { id: string } | undefined;
+    const r = this.db
+      .prepare("SELECT r.id FROM repo r JOIN project_repo pr ON pr.repo_id = r.id WHERE pr.project_id = ? AND (r.id = ? OR r.name = ?)")
+      .get(projectId, ref, ref) as { id: string } | undefined;
     if (!r) throw notFound("repo", ref);
     return r.id;
   }

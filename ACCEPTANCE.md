@@ -11,7 +11,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 ## 1. Projects and repos
 - When a folder is added, the core shall list every git repo and workspace member under it (depth 3) as candidates, all selected. *(core test, temp repos)*
 - The core shall refuse a path outside the allowed folders, after resolving symlinks, with error `path_not_allowed`. *(core test)*
-- If a repo path is already in a project, then adding it elsewhere shall fail with `repo_in_project`. *(core test)*
+- A repo may belong to several projects (a shared backend); its git state and advisories are stored once. Adding it to a project it is already in shall fail with `repo_in_project`. Removing it from one project shall unscope only that project's tickets, and delete the repo only when no project uses it. A shared repo's CI failures and advisories shall flag every project it is in; tickets stay per project. *(core + mcp test)*
 
 ## 2. Boards, epics, dependencies
 - New projects shall get columns Backlog, Ready, In progress, Review, Done. *(core test)*
