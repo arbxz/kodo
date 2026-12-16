@@ -54,7 +54,7 @@ input, select, textarea {
 }
 textarea { resize: vertical; min-height: 120px; font-family: var(--font-mono); font-size: 13px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; border-color: var(--text); }
-input[type='checkbox'] { width: auto; min-height: 0; accent-color: var(--text); }
+input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent-color: var(--text); }
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .label { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
@@ -85,7 +85,7 @@ input[type='checkbox'] { width: auto; min-height: 0; accent-color: var(--text); 
 
 /* ---------- projects grid ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-.cell { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; text-align: left; background: transparent; cursor: pointer; text-transform: none; font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.cell { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; text-align: left; background: transparent; cursor: pointer; text-transform: none; font-size: 14px; font-weight: 400; letter-spacing: 0; white-space: normal; flex: initial; }
 .cell:hover:not(:disabled) { background: var(--panel-2); color: var(--text); border-color: var(--line); }
 .cell h2 { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

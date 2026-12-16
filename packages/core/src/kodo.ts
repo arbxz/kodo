@@ -360,10 +360,13 @@ export class Kodo {
       if (!gitRoot) continue;
       out.push({ path: gitRoot, name: path.basename(gitRoot), members: g.projects.map((p) => p.name), inProjects: this.projectNamesForPath(gitRoot) });
     }
-    // A plain git repo with no package.json is still a repo.
+    // A git repo with no package.json is still a repo: the folder itself, or any below it.
     const own = await findGitRoot(root);
-    if (own && !out.some((r) => r.path === own)) out.unshift({ path: own, name: path.basename(own), members: [], inProjects: this.projectNamesForPath(own) });
-    return out;
+    const plain = await gitDirsUnder(root, 3);
+    for (const dir of own ? [own, ...plain] : plain) {
+      if (!out.some((r) => r.path === dir)) out.push({ path: dir, name: path.basename(dir), members: [], inProjects: this.projectNamesForPath(dir) });
+    }
+    return out.sort((a, b) => a.path.localeCompare(b.path));
   }
 
   async createProject(input: { name: string; prefix?: string; repoPaths?: string[] }, source: Source): Promise<Project> {
@@ -894,6 +897,33 @@ export class Kodo {
     if (!r) throw notFound("repo", ref);
     return r.id;
   }
+}
+
+// ---------- discovery helpers ----------
+
+const SKIP_DIRS = new Set(["node_modules", "vendor", "dist", "build", "target", "Library"]);
+
+/** Folders under root (to depth) that hold a .git, not descending into a repo once found. */
+async function gitDirsUnder(root: string, depth: number): Promise<string[]> {
+  const out: string[] = [];
+  async function walk(dir: string, left: number): Promise<void> {
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    if (dir !== root && entries.some((e) => e.name === ".git")) {
+      out.push(dir);
+      return;
+    }
+    if (left === 0) return;
+    await Promise.all(
+      entries.filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name)).map((e) => walk(path.join(dir, e.name), left - 1)),
+    );
+  }
+  await walk(root, depth);
+  return out;
 }
 
 // ---------- validation helpers ----------

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { KodoError } from "../src/errors.js";
-import { PERSONAL, cleanup, kodo, makeRepo, tempDir } from "./helpers/fixtures.js";
+import { PERSONAL, cleanup, git, kodo, makeRepo, tempDir } from "./helpers/fixtures.js";
 
 after(cleanup);
 
@@ -38,6 +38,16 @@ describe("projects and repos", () => {
     assert.equal(p.prefix, "DEMO");
     assert.equal(k.repos(p.id).length, 2);
     assert.deepEqual(k.columns(p.id).map((c) => c.name), ["Backlog", "Ready", "In progress", "Review", "Done"]);
+  });
+
+  it("finds every repo under a parent folder, with or without a package.json", async () => {
+    const { k, root } = kodo();
+    makeRepo(root, "api");
+    const plain = path.join(root, "clients", "infra");
+    fs.mkdirSync(plain, { recursive: true });
+    git(plain, "init", "-q");
+    fs.mkdirSync(path.join(root, "node_modules", "dep", ".git"), { recursive: true });
+    assert.deepEqual((await k.discover(root)).map((f) => path.relative(root, f.path)).sort(), ["api", path.join("clients", "infra")]);
   });
 
   it("refuses paths outside the allowed folders, after following symlinks", async () => {

@@ -12,6 +12,8 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
   const [found, setFound] = useState<Found[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
+  /** One project holding every ticked repo, or a project for each. */
+  const [mode, setMode] = useState<"one" | "each">("one");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +32,8 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
     }
   }
 
+  const eachMode = mode === "each" && picked.size > 1;
+
   async function save() {
     setBusy(true);
     setError(null);
@@ -38,6 +42,18 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
       if (project) {
         await api.post(`/projects/${project.id}/repos`, { paths });
         onClose();
+      } else if (eachMode) {
+        const made: string[] = [];
+        for (const f of found!.filter((x) => picked.has(x.path))) {
+          try {
+            await api.post<Project>("/projects", { name: f.name, repoPaths: [f.path] });
+            made.push(f.name);
+          } catch (e) {
+            throw new Error(`Made ${made.length ? made.join(", ") : "none"}; stopped at ${f.name}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+        onClose();
+        go("projects");
       } else {
         const p = await api.post<Project>("/projects", { name, repoPaths: paths });
         onClose();
@@ -105,7 +121,28 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
               </label>
             ))}
           </div>
-          {!project && (
+          {found.length > 1 && (
+            <div className="row">
+              <button type="button" className="ghost" onClick={() => setPicked(new Set(found.map((f) => f.path)))}>
+                Select all
+              </button>
+              <button type="button" className="ghost" onClick={() => setPicked(new Set())}>
+                Select none
+              </button>
+            </div>
+          )}
+          {!project && picked.size > 1 && (
+            <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 6 }}>
+              <legend className="label" style={{ marginBottom: 6 }}>Make</legend>
+              <label className="row">
+                <input type="radio" name="mode" checked={mode === "one"} onChange={() => setMode("one")} /> One project with these {picked.size} repos
+              </label>
+              <label className="row">
+                <input type="radio" name="mode" checked={mode === "each"} onChange={() => setMode("each")} /> A separate project for each repo
+              </label>
+            </fieldset>
+          )}
+          {!project && (mode === "one" || picked.size <= 1) && (
             <label className="field">
               <span className="label">Project name</span>
               <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -113,8 +150,8 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
           )}
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button onClick={onClose}>Cancel</button>
-            <button className="primary" disabled={busy || picked.size === 0 || (!project && !name.trim())} onClick={() => void save()}>
-              {project ? `Add ${picked.size} repo${picked.size === 1 ? "" : "s"}` : "Create project"}
+            <button className="primary" disabled={busy || picked.size === 0 || (!project && eachMode === false && !name.trim())} onClick={() => void save()}>
+              {project ? `Add ${picked.size} repo${picked.size === 1 ? "" : "s"}` : eachMode ? `Create ${picked.size} projects` : "Create project"}
             </button>
           </div>
         </div>
