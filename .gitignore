@@ -1,0 +1,41 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.*.sample
+!.env.*.template
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+secrets/
+*service-account*.json
+*-adminsdk-*.json
+*credentials*.json
+*.gcp-metadata
+
+# Dependencies / build
+node_modules/
+.venv/
+venv/
+__pycache__/
+dist/
+build/
+.next/
+
+# ship — COMMIT .ship/ (state.yml, handoffs/, gates/, baseline/ for 3-way /ship-update,
+# logs/ = durable gate evidence referenced by handoffs). Only the per-phase context packs are
+# regenerable, so those are the sole ship artifact to ignore:
+.ship/context/
+
+# Local / tooling
+.DS_Store
+.playwright-mcp/
+*.log
+data/

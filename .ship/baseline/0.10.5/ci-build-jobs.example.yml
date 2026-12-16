@@ -1,0 +1,18 @@
+# ship — BUILD-phase CI jobs (NOT part of the phase-0 scaffold, so its {{...}} never reach the gate).
+# During the Build phase, once the stack is chosen, APPEND a job like this under `jobs:` in the
+# project's .github/workflows/ci.yml and REPLACE every {{...}} with the project's REAL commands.
+# No {{...}} may remain — the ship gate blocks on unrendered placeholders. Keep expensive eval jobs
+# (real API spend) on manual/scheduled triggers, not on every PR.
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # --- replace each of these with the project's real command(s) ---
+      - name: install
+        run: '{{install cmd, e.g. npm ci / pip install -r requirements.txt}}'
+      - name: build / typecheck
+        run: '{{build or typecheck cmd}}'
+      - name: lint
+        run: '{{lint cmd}}'
+      - name: test
+        run: '{{test cmd}}'

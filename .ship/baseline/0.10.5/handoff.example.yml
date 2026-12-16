@@ -1,0 +1,30 @@
+# EXAMPLE handoff — the structured record a phase leaves for the next (see spec/handoff-schema.md).
+# Written to .ship/handoffs/<phase>-<name>.yml. ≈1000 tokens: summaries + evidence pointers, NOT logs.
+schema_version: 1
+phase: 3
+phase_name: build
+status: completed
+commit_sha: "13fed60"
+
+decisions:
+  - "Astro static build"
+  - "Pagefind post-build indexing"
+
+changed_files:
+  - "src/pages/**"
+  - "src/content/skills/**"
+
+artifacts:
+  - { path: "dist/", status: generated }
+
+verification:
+  - { command: "npm run check", status: passed, evidence: ".ship/logs/3-build/check.log" }
+  - { command: "npm run build", status: passed, evidence: ".ship/logs/3-build/build.log" }
+
+open_findings: []
+risks:
+  - "browser search flow not yet verified"
+
+next_phase_inputs:
+  - "Run a real browser smoke test (search → click result → 200)"
+  - "Confirm draft pages return 404"

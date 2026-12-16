@@ -1,0 +1,79 @@
+# EXAMPLE context pack (v0.9.0 schema) — what `context_builder.py build qa` emits for a QA phase.
+# Generated + budget-bounded; never hand-edited in a real project. See spec/context-schema.md.
+schema_version: 1
+run_id: 5e5bb5d23c0e
+phase: 4
+phase_name: qa
+workflow: full
+mode: standard
+objective: Verify the built product (functional + browser + expert panel + verify).
+phase_skill: <plugin>/skills/ship-expert-qa/SKILL.md   # absolute ${CLAUDE_PLUGIN_ROOT} path in reality
+protected_context:
+  owner_permissions:
+  - v1 contains skills only (phase 0, 2026-07-18)
+  critical_rules:
+  - Draft content must not be public.
+  - Copy requires a compatible licence.
+  source_files:
+  - path: CONSTITUTION.md
+    sha256: 4a9bf14cbfaac8cf21cbdd9c9d634fe8a4993f82f40e1087c6c87453fabf7a6b
+  - path: ACCEPTANCE.md
+    sha256: 2d606f537d45716a07d041898592041ebbf7634bc616c687a0db4c52f270d6c5
+owner_signoffs:
+- decision: v1 contains skills only
+  approved_at: '2026-07-18'
+phase_inputs:                                  # the phase's input docs (arch/design/acceptance), hashed
+- path: PROJECT.md
+  sha256: 0322fe9e330daafe5ec05286dce1c6c0a9b4de71c75f811dd857ce70fdc569ad
+- path: DESIGN.md
+  sha256: db8371d22386af93879f2ac9d34701ad68c49a854b454f966499322b400f1563
+- path: ACCEPTANCE.md
+  sha256: 2d606f537d45716a07d041898592041ebbf7634bc616c687a0db4c52f270d6c5
+- path: CONSTITUTION.md
+  sha256: 4a9bf14cbfaac8cf21cbdd9c9d634fe8a4993f82f40e1087c6c87453fabf7a6b
+state:
+  current_phase: 4
+  commit_sha: a4b60bc46afb0ce780e163f3ba993b45ae4e624a
+  worktree_status: dirty
+  is_git: true
+prior_handoff:                                 # by the LEDGER (last_completed_phase: 3), not phase-1
+  phase: 3
+  path: .ship/handoffs/3-build.yml
+  sha256: a55169e3c32fb076ee85f08b33d4df67709f28b4398a99bdcf95fdebd62c7b64
+changed_files:
+- src/pages/search.astro
+file_hashes:                                   # content hash per included file -> stale on a content change
+  src/pages/search.astro: cafd0e4874859bff776dc46d2a438c0522eae9d6c9e938a1a45d3fac2bbc8c0c
+repo_map:
+- file: src/pages/search.astro
+  symbols:
+  - prerender
+  related_files: []
+acceptance:
+- A search result opens an existing page.
+- Given a draft, When indexed, Then it returns 404.
+required_checks:
+- tests
+- typecheck + lint
+- grade ACCEPTANCE.md
+- 'browser: primary journey (UI)'
+context_policy:
+  estimated_tokens: 692
+  maximum_tokens: 2500
+  token_method: chars/3.5 heuristic (no tokenizer dependency; conservative — over-counts vs real BPE)
+  excluded_paths:
+  - node_modules
+  - dist
+  - .astro
+  - coverage
+  - .next
+  - build
+  - vendor
+  - target
+  - .git
+  - .ship
+  - research/raw
+  - __pycache__
+metadata:
+  generated_by: context_builder.py
+  schema: spec/context-schema.md

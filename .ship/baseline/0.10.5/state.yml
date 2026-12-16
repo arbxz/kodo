@@ -1,0 +1,73 @@
+# ship pipeline state — the source of truth for where this project is.
+# Written to .ship/state.yml. Updated by the ship orchestrator, /phase, /gate.
+# Commit this file. When it disagrees with reality, fix it (and progress.md).
+
+project: "{{PROJECT_NAME}}"
+type: "{{content|saas|engine|lite}}"
+current_phase: 0            # 0..9 (lite uses 0,3,8)
+pipeline_status: building   # building | live | archived  (phase 9 is ongoing, not terminal)
+updated: "{{YYYY-MM-DD}}"
+
+# --- Phase-Isolated Context Pipeline (all OPTIONAL — omit and everything still works) ---
+# run_id groups this run's context packs under .ship/context/<run_id>/. If unset, the builder
+# derives a stable one. mode sets fan-out/search caps (see spec/pipeline.yml spend_modes).
+run_id: null                # e.g. "skillbin-2026-07-19"; null -> builder derives one (project-stable)
+mode: standard              # lean | standard | deep  (read by context_builder.py for pack budgeting)
+# The phase that ACTUALLY completed last — the transition ledger. context_builder uses it to find the
+# right predecessor handoff across branches (QA 4->6, Fix 5->4), not the linear phase-1. /gate --apply
+# and the orchestrator keep it current. null on a fresh project (phase 0 has no predecessor).
+last_completed_phase: null
+# The orchestrator MAINTAINS the two fields below as it advances (like the rest of this file — they
+# are written by ship, not read by the scripts, which resolve packs/handoffs by path convention).
+context:
+  policy: ".ship/context-policy.yml"   # per-project budget/excludes (optional; defaults apply)
+  last_pack: null                       # .ship/context/<run>/<phase>-<name>.yml built for the current phase
+# Structured phase-to-phase records (spec/handoff-schema.md). Commit these; packs are regenerable.
+handoffs: {}                # orchestrator appends, e.g. { 3_build: ".ship/handoffs/3-build.yml" }
+
+# Which ship templates/version this project was scaffolded from — for drift control.
+# baseline_dir is a per-file snapshot of what was scaffolded, so /ship-update can do a REAL
+# 3-way (baseline vs owner's file vs new template) instead of a single aggregate hash.
+template_provenance:
+  plugin_version: "{{x.y.z}}"
+  scaffolded: "{{YYYY-MM-DD}}"
+  baseline_dir: ".ship/baseline/{{x.y.z}}"   # copies of the files as scaffolded
+
+# Per-phase:  status: todo|in_progress|done  ·  gate_passed: bool
+#   commit_sha/checked_at = the evidence a gate was passed against (invalidated if HEAD moves)
+#   checks = the automated checks that must be GREEN before owner sign-off (null=not run)
+#   judge  = ship-gate-judge rubric score (0..100) + threshold (artifact-heavy phases)
+phases:
+  0_idea:      { status: in_progress, gate_passed: false }
+  1_research:  { status: todo, gate_passed: false, commit_sha: null, checked_at: null, judge: { score: null, threshold: 80 }, checks: { oss_verdict: null } }
+  2_spec:      { status: todo, gate_passed: false, commit_sha: null, checked_at: null, judge: { score: null, threshold: 80 }, checks: { acceptance_machine_checkable: null } }
+  3_build:     { status: todo, gate_passed: false, commit_sha: null, checked_at: null, checks: { build: null, tests: null, lint: null, secret_scan: null, envs_wired: null } }
+  # QA completes regardless of test results (a red test is a finding). execution_status: not_run|complete
+  4_qa:        { status: todo, gate_passed: false, commit_sha: null, checked_at: null, judge: { score: null, threshold: 80 },
+                 qa: { execution_status: not_run, panel_verified: null, findings_count: null } }
+  # Fix leaves (5->6) only when quality_clean; else loops back to QA(4). Predicate inputs recorded here.
+  5_fix:       { status: todo, gate_passed: false, commit_sha: null, checked_at: null,
+                 fix: { verified_critical: null, verified_major: null, required_tests_green: null, quality_clean: null } }
+  6_prod_prep: { status: todo, gate_passed: false, commit_sha: null, checked_at: null, checks: { runbook: null, ci_generated: null, backup_plan: null } }
+  7_provision: { status: todo, gate_passed: false, commit_sha: null, checked_at: null, checks: { ssh_key_only: null, firewall: null, services: null, timers: null, backup_restore_test: null, staging_reachable: null } }
+  8_deploy:    { status: todo, gate_passed: false, commit_sha: null, checked_at: null, checks: { artifact_equal: null, staging_smoke: null, prod_smoke: null, rollback_point: null, deploy_log: null } }
+  9_monitor:   { status: todo, gate_passed: false, checks: { alert_fires: null, error_review: null, metrics_tracked: null, backup_ok: null, docs_updated: null, next_queued: null } }
+
+# Owner sign-offs for ⛔ gates — append when granted, with the date.
+signoffs: []
+#  - { phase: 0, item: "positioning/ICP/category approved", date: "{{YYYY-MM-DD}}" }
+
+# Production pointer: build-once-deploy-many (local -> staging -> prod).
+prod:
+  url: null
+  staging_url: null
+  last_deploy: null
+  artifact: null             # the ONE immutable built artifact promoted staging -> prod
+  promotion_record: null     # { from: staging, checks_passed: [...], date }
+  rollback_point: null       # image tag / snapshot to roll back to
+
+# DORA-style delivery signals — private FEEDBACK, never targets (Goodhart). Filled in monitor.
+signals:
+  deploy_frequency: null
+  change_fail_rate: null
+  recovery_time: null
