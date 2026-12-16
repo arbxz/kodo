@@ -1,11 +1,11 @@
 project: kodo
 type: saas
-current_phase: 1
+current_phase: 2
 pipeline_status: building
 updated: '2026-12-16'
 run_id: null
 mode: standard
-last_completed_phase: 0
+last_completed_phase: 1
 context:
   policy: .ship/context-policy.yml
   last_pack: null
@@ -22,9 +22,9 @@ phases:
     checked_at: '2026-12-16T15:08:24Z'
   1_research:
     status: done
-    gate_passed: false
-    commit_sha: null
-    checked_at: null
+    gate_passed: true
+    commit_sha: 9b858b57c27b7c788c6005c50636cf35d1d7e8eb
+    checked_at: '2026-12-16T15:09:16Z'
     judge:
       score: 86
       threshold: 80
