@@ -162,3 +162,6 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   *, *::before, *::after { transition: none !important; }
   .spin { animation-duration: 2.4s; }
 }
+/* Projects: the result of "Run checks" on a card. */
+.check { font-family: var(--font-mono); font-size: 11px; display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
+.check.found { color: var(--warn); }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, describe, it } from "node:test";
 import { startApi } from "../src/api.js";
-import { cleanup, kodo } from "./helpers/fixtures.js";
+import { cleanup, kodo, makeRepo, PERSONAL } from "./helpers/fixtures.js";
 
 after(cleanup);
 
@@ -61,6 +61,25 @@ describe("loopback API", async () => {
     assert.equal(bad.json.error, "not_found");
     assert.equal((await raw(api.port, { method: "POST", path: "/tickets/API-1/archive", token: t, body: {} })).json.error, "confirm_required");
     assert.equal(k.listActivity(1)[0].source, "ui");
+  });
+
+  it("reads one repo's status, with personal fields kept out", async () => {
+    const { k: k2, root } = kodo();
+    const api2 = await startApi(k2);
+    try {
+      const dir = makeRepo(root, "solo");
+      await k2.createProject({ name: "Solo", repoPaths: [dir] }, "ui");
+      const repo = k2.repos(k2.project("solo").id)[0];
+      const got = await raw(api2.port, { path: `/repos/${repo.id}/status`, token: api2.token });
+      assert.equal(got.status, 200);
+      assert.equal(got.json.git.branch, "main");
+      assert.equal(got.json.commits.length, 1);
+      const text = JSON.stringify(got.json);
+      for (const p of PERSONAL) assert.ok(!text.includes(p), p);
+      assert.equal((await raw(api2.port, { path: "/repos/nope/status", token: api2.token })).status, 404);
+    } finally {
+      api2.close();
+    }
   });
 
   it("streams change events", async () => {

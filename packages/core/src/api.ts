@@ -50,6 +50,7 @@ export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null
     route("GET", "/projects/:id/board", ({ params, query }) => k.board(params.id, { epic: query.get("epic") ?? undefined, priority: query.get("priority") ?? undefined, repo: query.get("repo") ?? undefined })),
     route("GET", "/projects/:id/code", ({ params, query }) => k.projectCode(params.id, { fetch: query.get("fetch") === "1" })),
     route("GET", "/projects/:id/security", ({ params }) => k.security(params.id)),
+    route("GET", "/repos/:id/status", ({ params, query }) => k.repoStatus(params.id, { fetch: query.get("fetch") === "1", commits: 1 })),
     route("POST", "/repos/:id/audit", ({ params }) => k.runAudit(params.id)),
     route("POST", "/tickets", ({ body }) => k.createTicket(body as never, SOURCE)),
     route("GET", "/tickets/:id", ({ params }) => k.view(k.ticket(params.id))),
