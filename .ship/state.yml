@@ -21,15 +21,15 @@ phases:
     commit_sha: f89dd5ee070f08113feeff884235fb2c22aaa1ff
     checked_at: '2026-12-16T15:08:24Z'
   1_research:
-    status: todo
+    status: done
     gate_passed: false
     commit_sha: null
     checked_at: null
     judge:
-      score: null
+      score: 86
       threshold: 80
     checks:
-      oss_verdict: null
+      oss_verdict: true
   2_spec:
     status: todo
     gate_passed: false
