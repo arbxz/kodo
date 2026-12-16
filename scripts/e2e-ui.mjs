@@ -56,6 +56,8 @@ const core = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", sidec
   env: { ...process.env, KODO_PORT: "0", KODO_WEB_DIR: web, KODO_DATA_DIR: path.join(tmp, "data") },
   stdio: ["ignore", "pipe", "inherit"],
 });
+// However this script ends, the core it started goes with it.
+process.on("exit", () => core.kill());
 const { url, token } = await new Promise((resolve, reject) => {
   createInterface({ input: core.stdout }).once("line", (l) => resolve(JSON.parse(l)));
   core.once("exit", (c) => reject(new Error(`core exited ${c}`)));
@@ -183,7 +185,7 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   await axe(page, `${label} todos`);
   for (const p of ["Ideas", "Activity", "Settings"]) {
     await nav(page, p);
-    await page.getByRole("heading", { name: p }).waitFor();
+    await page.getByRole("heading", { name: p, exact: true }).waitFor();
     await axe(page, `${label} ${p.toLowerCase()}`);
   }
 

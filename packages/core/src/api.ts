@@ -35,8 +35,15 @@ function s(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null> } = {}): Route[] {
+/** How an MCP client starts this install's server: shown in Settings, so the path is exact. */
+export interface McpLaunch {
+  command: string;
+  args: string[];
+}
+
+export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null>; mcp?: McpLaunch } = {}): Route[] {
   return [
+    route("GET", "/connect", () => ({ mcp: opts.mcp ?? null })),
     route("GET", "/projects", () => k.listProjects().map((p) => ({ ...p, ...k.needsYou(p.id) }))),
     route("POST", "/projects", ({ body }) => k.createProject({ name: s(body.name), prefix: body.prefix as string | undefined, repoPaths: body.repoPaths as string[] | undefined }, SOURCE)),
     route("GET", "/projects/:id", ({ params }) => {
@@ -165,7 +172,7 @@ async function serveStatic(res: http.ServerResponse, webDir: string, pathname: s
 
 export async function startApi(
   k: Kodo,
-  opts: { port?: number; token?: string; origin?: string; webDir?: string; pickFolder?: () => Promise<string | null> } = {},
+  opts: { port?: number; token?: string; origin?: string; webDir?: string; pickFolder?: () => Promise<string | null>; mcp?: McpLaunch } = {},
 ): Promise<ApiServer> {
   const token = opts.token ?? randomBytes(32).toString("base64url");
   const table = routes(k, opts);

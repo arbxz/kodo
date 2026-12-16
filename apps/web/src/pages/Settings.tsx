@@ -1,17 +1,35 @@
-import { Plus, Trash2 } from "lucide-react";
+import { ClipboardCopy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { useStore } from "../store";
 import { Browse } from "../components/Browse";
 import { ErrorLine, Scroller } from "../components/ui";
 
-const MCP_SNIPPET = (bin: string) => `{
-  "mcpServers": {
-    "kodo": {
-      "command": "node",
-      "args": ["${bin}"]
-    }
-  }
-}`;
+interface McpLaunch {
+  command: string;
+  args: string[];
+}
+const FALLBACK: McpLaunch = { command: "node", args: ["/path/to/kodo/packages/mcp/dist/bin.js"] };
+const desktopConfig = (m: McpLaunch) => JSON.stringify({ mcpServers: { kodo: { command: m.command, args: m.args } } }, null, 2);
+const quote = (a: string) => (/^[\w./:@-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
+const codeCommand = (m: McpLaunch) => ["claude mcp add kodo --", m.command, ...m.args].map((a, i) => (i === 0 ? a : quote(a))).join(" ");
+
+function Copy({ text, what }: { text: string; what: string }) {
+  const announce = useStore((s) => s.announce);
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigator.clipboard.writeText(text).then(
+          () => announce(`${what} copied.`),
+          () => announce(`Couldn't copy the ${what.toLowerCase()}. Select it and copy instead.`),
+        )
+      }
+    >
+      <ClipboardCopy size={14} aria-hidden="true" /> Copy {what.toLowerCase()}
+    </button>
+  );
+}
 
 /** Allowed folders, and how to connect Claude. */
 export function Settings() {
@@ -19,6 +37,10 @@ export function Settings() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [mcp, setMcp] = useState<McpLaunch | null>(null);
+  useEffect(() => {
+    api.get<{ mcp: McpLaunch | null }>("/connect").then((c) => setMcp(c.mcp), () => setMcp(null));
+  }, []);
   useEffect(() => {
     api.get<string[]>("/settings/folders").then(setFolders, (e: Error) => setError(e.message));
   }, []);
@@ -71,14 +93,23 @@ export function Settings() {
 
         <h3 className="label" style={{ marginTop: 24 }}>Connect Claude</h3>
         <p className="dim">
-          Add this to Claude Desktop's config (Settings → Developer → Edit config), or run <span className="mono">claude mcp add kodo -- node &lt;path&gt;</span> for Claude Code.
-          Use the full path to <span className="mono">packages/mcp/dist/bin.js</span> in your Kodo folder. Claude's changes show up here as they happen.
+          Claude manages your tickets, todos and ideas through Kodo's MCP server. Its changes show up here as they happen.
+          {!mcp && " Use the full path to packages/mcp/dist/bin.js in your Kodo folder."}
         </p>
+        <h4 className="label">Claude Code: run in a terminal</h4>
+        <Scroller label="Claude Code command">
+          <pre className="mono code-block">{codeCommand(mcp ?? FALLBACK)}</pre>
+        </Scroller>
+        <div className="row">
+          <Copy text={codeCommand(mcp ?? FALLBACK)} what="Command" />
+        </div>
+        <h4 className="label">Claude Desktop: Settings → Developer → Edit config</h4>
         <Scroller label="Claude Desktop config">
-<pre className="mono" style={{ background: "var(--panel-2)", border: "1px solid var(--line-strong)", padding: 12, margin: 0, width: "max-content", minWidth: "100%" }}>
-          {MCP_SNIPPET("/path/to/kodo/packages/mcp/dist/bin.js")}
-        </pre>
-</Scroller>
+          <pre className="mono code-block">{desktopConfig(mcp ?? FALLBACK)}</pre>
+        </Scroller>
+        <div className="row">
+          <Copy text={desktopConfig(mcp ?? FALLBACK)} what="Config" />
+        </div>
       </div>
     </div>
   );

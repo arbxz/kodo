@@ -1,0 +1,17 @@
+{
+  "name": "@kodo/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Kodo in its own window: a Tauri shell around the core and the web UI",
+  "type": "module",
+  "scripts": {
+    "runtime": "node ../../scripts/bundle-desktop.mjs",
+    "app": "pnpm run runtime && tauri dev",
+    "app:build": "pnpm run runtime && tauri build",
+    "icon": "tauri icon icon.png",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

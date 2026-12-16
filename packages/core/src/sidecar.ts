@@ -18,6 +18,8 @@ const api = await startApi(kodo, {
   origin: process.env.KODO_ORIGIN || undefined,
   webDir: process.env.KODO_WEB_DIR || undefined,
   token: process.env.KODO_TOKEN || undefined,
+  // Where this install's MCP server is, so Settings can show the exact line to give Claude.
+  mcp: process.env.KODO_MCP_SCRIPT ? { command: process.execPath, args: [process.env.KODO_MCP_SCRIPT] } : undefined,
 });
 process.stdout.write(`${JSON.stringify({ url: api.url, token: api.token })}\n`);
 
@@ -50,3 +52,10 @@ const stop = async () => {
 };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+// The desktop app holds this process's stdin open and never writes to it.
+// When the app ends, however it ends, the OS closes the pipe and the core stops with it.
+if (process.env.KODO_EXIT_WITH_STDIN === "1") {
+  process.stdin.on("end", stop);
+  process.stdin.on("close", stop);
+  process.stdin.resume();
+}

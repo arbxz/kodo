@@ -25,7 +25,8 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 - `packages/repo-core/` — discovery, git status, CI via `gh`, audits, workspace cache (from depstorm)
 - `packages/core/` — db, services, sanitizer, scheduler, HTTP API
 - `packages/mcp/` — MCP server, tool catalog, argument validation
-- `apps/web/` — React UI, served by the core (`pnpm start`); the Tauri shell will wrap it
+- `apps/web/` — React UI, served by the core (`pnpm start`)
+- `apps/desktop/` — Tauri shell (v0.4): starts the bundled core with the user's Node, opens its URL, stops it on quit (`KODO_EXIT_WITH_STDIN`). `scripts/bundle-desktop.mjs` makes `src-tauri/runtime/`. `cargo test` in `src-tauri`
 - `research/`, `docs/` — dossier and design master
 
 ## Verification (run after changes)

@@ -24,7 +24,7 @@ for (const f of [sidecar, path.join(web, "index.html"), mcp]) {
 
 const port = process.env.KODO_PORT || "7420";
 const child = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", sidecar], {
-  env: { ...process.env, KODO_PORT: port, KODO_WEB_DIR: web },
+  env: { ...process.env, KODO_PORT: port, KODO_WEB_DIR: web, KODO_MCP_SCRIPT: mcp },
   stdio: ["ignore", "pipe", "inherit"],
 });
 createInterface({ input: child.stdout }).once("line", (line) => {

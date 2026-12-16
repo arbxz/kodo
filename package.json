@@ -18,10 +18,13 @@
     "e2e:ui": "node scripts/e2e-ui.mjs",
     "prepare": "git config core.hooksPath .githooks || true",
     "check:commits": "node scripts/check-commits.mjs",
-    "test:scripts": "node --test scripts/*.test.mjs"
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "desktop": "pnpm --filter @kodo/desktop app",
+    "desktop:build": "pnpm --filter @kodo/desktop app:build"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",
+    "esbuild": "^0.28.2",
     "oxlint": "^1.98.0",
     "playwright-core": "^1.66.0"
   }

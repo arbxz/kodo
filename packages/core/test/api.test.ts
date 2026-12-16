@@ -82,6 +82,17 @@ describe("loopback API", async () => {
     }
   });
 
+  it("says how to start this install's MCP server, or that it doesn't know", async () => {
+    assert.deepEqual((await raw(api.port, { path: "/connect", token: api.token })).json, { mcp: null });
+    const { k: k2 } = kodo();
+    const api2 = await startApi(k2, { mcp: { command: "/usr/bin/node", args: ["/app/runtime/mcp/kodo-mcp.mjs"] } });
+    try {
+      assert.deepEqual((await raw(api2.port, { path: "/connect", token: api2.token })).json, { mcp: { command: "/usr/bin/node", args: ["/app/runtime/mcp/kodo-mcp.mjs"] } });
+    } finally {
+      api2.close();
+    }
+  });
+
   it("streams change events", async () => {
     const got = await new Promise<string>((resolve, reject) => {
       const req = http.get({ host: "127.0.0.1", port: api.port, path: `/events?token=${api.token}`, headers: { host: `127.0.0.1:${api.port}` } }, (res) => {

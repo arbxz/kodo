@@ -244,3 +244,4 @@ a.tag:hover { text-decoration: underline; }
   .mark { forced-color-adjust: none; }
   .card.selected { outline-color: Highlight; }
 }
+.code-block { background: var(--panel-2); border: 1px solid var(--line-strong); padding: 12px; margin: 0; width: max-content; min-width: 100%; }

@@ -14,13 +14,22 @@ pnpm build
 pnpm start        # opens http://127.0.0.1:7420
 ```
 
-Then go to **Settings**, allow the folder your code lives in (for example `~/code`), and use **Add project** to
-pick repos from it.
+Or as a desktop app (needs Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) to build;
+see `apps/desktop/README.md`):
+
+```sh
+pnpm desktop          # run it
+pnpm desktop:build    # make an installer
+```
+
+Then use **Add project**, pick a folder (Browse opens Finder), and Kodo finds the repos in it.
 
 ## Connect Claude
 
 The MCP server opens the same database as the app, so anything Claude changes shows on the page right away,
 marked as Claude's in **Activity**, where you can undo it.
+
+**Settings → Connect Claude** shows the exact command and config for your install, with copy buttons. By hand:
 
 - **Claude Code:** `claude mcp add kodo -- node /full/path/to/kodo/packages/mcp/dist/bin.js`
 - **Claude Desktop:** Settings → Developer → Edit config, then add:
