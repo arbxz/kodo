@@ -18,12 +18,12 @@ phases:
   0_idea:
     status: done
     gate_passed: true
-    commit_sha: f89dd5ee070f08113feeff884235fb2c22aaa1ff
+    commit_sha: 839b1ea56302c0b64e8398bbed2fbc2b689c537e
     checked_at: '2026-12-16T15:08:24Z'
   1_research:
     status: done
     gate_passed: true
-    commit_sha: 9b858b57c27b7c788c6005c50636cf35d1d7e8eb
+    commit_sha: eafeb552fd1f8ff8f94e7539e0a7550ef872dc47
     checked_at: '2026-12-16T15:09:16Z'
     judge:
       score: 86
@@ -33,7 +33,7 @@ phases:
   2_spec:
     status: done
     gate_passed: true
-    commit_sha: c298142b2ee8798486414b4a9740f74019e54ec8
+    commit_sha: 32d1418bed296b1ab13702fcefa2a1f36bb3919c
     checked_at: '2026-12-16T15:13:03Z'
     judge:
       score: 87
