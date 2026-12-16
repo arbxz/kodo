@@ -33,6 +33,10 @@ export interface Epic { id: string; project_id: string; title: string; summary: 
 export interface Ticket {
   id: string; project_id: string; number: number; title: string; body: string; column_id: string;
   epic_id: string | null; priority: Priority; repo_id: string | null; branch: string | null;
+  /** One package inside the repo (a monorepo workspace member), by its package.json name. */
+  package: string | null;
+  /** Set by hand: this ticket needs the owner's attention. */
+  needs_you: number;
   position: string; created_at: string; closed_at: string | null; archived_at: string | null;
 }
 export interface TicketView extends Ticket { key: string; blocked_by: string[]; blocks: string[]; relates: string[] }
@@ -57,6 +61,14 @@ export interface Collectors {
 }
 
 export interface Advisory { repo_id: string; package: string; severity: string; title: string; url: string | null; fix: string | null; first_seen: string; last_seen: string; is_new: boolean }
+/**
+ * What puts a project under "needs you": a critical or high dependency
+ * advisory in any of its repos, or a ticket flagged by hand. Lower
+ * severities never do.
+ */
+export interface NeedsYou { needs_you: boolean; advisories: { critical: number; high: number }; tickets: string[] }
+export const NEEDS_YOU_SEVERITIES = ["critical", "high"];
+
 export interface AuditRun { at: string; error: string | null; previous: string | null }
 
 export interface KodoOptions {
@@ -511,7 +523,7 @@ export class Kodo {
   }
 
   createTicket(
-    input: { project: string; title: string; body?: string; column?: string; epic?: string; priority?: string; repo?: string; branch?: string },
+    input: { project: string; title: string; body?: string; column?: string; epic?: string; priority?: string; repo?: string; branch?: string; package?: string; needs_you?: boolean },
     source: Source,
   ): TicketView {
     const p = this.project(input.project);
@@ -522,13 +534,15 @@ export class Kodo {
       this.db.prepare("UPDATE project SET next_number = ? WHERE id = ?").run(n + 1, p.id);
       const last = this.db.prepare("SELECT max(position) AS m FROM ticket WHERE column_id = ?").get(col.id) as { m: string | null };
       this.db
-        .prepare("INSERT INTO ticket (id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .prepare("INSERT INTO ticket (id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, package, needs_you, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(
           id, p.id, n, text(input.title, "title", 200), optText(input.body, "body", 20000) ?? "", col.id,
           input.epic ? this.ownEpic(p.id, input.epic) : null,
           input.priority ? oneOf(input.priority, PRIORITIES, "priority") : "med",
           input.repo ? this.ownRepo(p.id, input.repo) : null,
           optText(input.branch, "branch", 250) ?? null,
+          input.package === undefined ? null : packageName(input.package, input.repo),
+          input.needs_you === undefined ? 0 : flag(input.needs_you, "needs_you"),
           between(last.m, null), this.stamp(),
         );
       this.record(source, "ticket", id, null, this.row("ticket", id));
@@ -536,7 +550,11 @@ export class Kodo {
     return this.view(this.ticket(id));
   }
 
-  updateTicket(ref: string, patch: { title?: string; body?: string; epic?: string | null; priority?: string; repo?: string | null; branch?: string | null }, source: Source): TicketView {
+  updateTicket(
+    ref: string,
+    patch: { title?: string; body?: string; epic?: string | null; priority?: string; repo?: string | null; branch?: string | null; package?: string | null; needs_you?: boolean },
+    source: Source,
+  ): TicketView {
     const t = this.ticket(ref);
     const next: Row = {};
     if (patch.title !== undefined) next.title = text(patch.title, "title", 200);
@@ -545,6 +563,11 @@ export class Kodo {
     if (patch.priority !== undefined) next.priority = oneOf(patch.priority, PRIORITIES, "priority");
     if (patch.repo !== undefined) next.repo_id = patch.repo === null ? null : this.ownRepo(t.project_id, patch.repo);
     if (patch.branch !== undefined) next.branch = patch.branch === null ? null : optText(patch.branch, "branch", 250);
+    // A package belongs to a repo: clearing the repo clears it, and naming one needs a repo.
+    const repoAfter = patch.repo !== undefined ? patch.repo : t.repo_id;
+    if (patch.package !== undefined) next.package = patch.package === null ? null : packageName(patch.package, repoAfter ?? undefined);
+    else if (patch.repo === null && t.package) next.package = null;
+    if (patch.needs_you !== undefined) next.needs_you = flag(patch.needs_you, "needs_you");
     this.update("ticket", t.id, next, source);
     return this.view(this.ticket(t.id));
   }
@@ -736,6 +759,24 @@ export class Kodo {
 
   // ---------- security ----------
 
+  needsYou(projectRef: string): NeedsYou {
+    const p = this.project(projectRef);
+    const adv = this.db
+      .prepare(
+        `SELECT a.severity AS severity, count(*) AS n FROM advisory a JOIN project_repo pr ON pr.repo_id = a.repo_id
+         WHERE pr.project_id = ? AND a.severity IN ('critical', 'high') GROUP BY a.severity`,
+      )
+      .all(p.id) as { severity: string; n: number }[];
+    const count = (s: string) => Number(adv.find((a) => a.severity === s)?.n ?? 0);
+    const done = this.lastColumn(p.id).id;
+    const flagged = this.db
+      .prepare("SELECT * FROM ticket WHERE project_id = ? AND needs_you = 1 AND archived_at IS NULL AND column_id != ? ORDER BY number")
+      .all(p.id, done) as unknown as Ticket[];
+    const advisories = { critical: count("critical"), high: count("high") };
+    const tickets = flagged.map((t) => this.ticketKey(t));
+    return { needs_you: advisories.critical + advisories.high + tickets.length > 0, advisories, tickets };
+  }
+
   /**
    * Audit a repo and store its advisories. An advisory first seen in this run
    * is "new"; ones no longer reported are removed. A failed audit keeps the
@@ -836,6 +877,19 @@ export class Kodo {
 }
 
 // ---------- validation helpers ----------
+
+function flag(v: unknown, field: string): number {
+  if (typeof v !== "boolean") throw new KodoError("invalid", `${field} should be true or false.`, { field });
+  return v ? 1 : 0;
+}
+
+/** npm's own limits: lower-case, at most 214 characters, optionally @scope/name. */
+function packageName(value: string, repo: string | undefined | null): string {
+  if (!repo) throw new KodoError("invalid", "A package needs the ticket's repo set too.", { field: "package" });
+  const name = text(value, "package", 214);
+  if (!/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(name)) throw new KodoError("invalid", `${name} isn't a package name.`, { field: "package" });
+  return name;
+}
 
 function text(v: unknown, field: string, max: number): string {
   if (typeof v !== "string" || !v.trim()) throw new KodoError("invalid", `${field} must be non-empty text.`, { field });

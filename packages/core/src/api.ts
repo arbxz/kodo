@@ -34,7 +34,7 @@ function s(v: unknown): string {
 
 export function routes(k: Kodo): Route[] {
   return [
-    route("GET", "/projects", () => k.listProjects()),
+    route("GET", "/projects", () => k.listProjects().map((p) => ({ ...p, ...k.needsYou(p.id) }))),
     route("POST", "/projects", ({ body }) => k.createProject({ name: s(body.name), prefix: body.prefix as string | undefined, repoPaths: body.repoPaths as string[] | undefined }, SOURCE)),
     route("GET", "/projects/:id", ({ params }) => {
       const p = k.project(params.id);

@@ -27,6 +27,11 @@ function sharedWith(k: Kodo, repoId: string, projectId: string): string[] {
   return k.projectsOf(repoId).filter((p) => p.id !== projectId).map((p) => p.name);
 }
 
+function needs(k: Kodo, id: string) {
+  const n = k.needsYou(id);
+  return { needs_you: n.needs_you, needs_you_because: { advisories: n.advisories, tickets: n.tickets } };
+}
+
 function projectSummary(k: Kodo, id: string) {
   const board = k.board(id);
   const last = board.columns.at(-1)?.id;
@@ -43,6 +48,7 @@ function projectSummary(k: Kodo, id: string) {
     blocked: open.filter((t) => t.is_blocked).map((t) => t.key),
     advisories: Object.fromEntries(SEVERITY.map((s) => [s, advisories.filter((a) => a.severity === s).length]).filter(([, n]) => n)),
     new_advisories: advisories.filter((a) => a.is_new).length,
+    ...needs(k, id),
     last_audit: sec.map((s) => s.audit?.at ?? null).sort().at(0) ?? null,
   };
 }
@@ -85,7 +91,7 @@ export const HANDLERS: Record<string, Handler> = {
       columns: b.columns.map((c) => ({
         name: c.name,
         wip_limit: c.wip_limit,
-        tickets: c.tickets.map((t) => ({ key: t.key, title: t.title, priority: t.priority, epic: t.epic_id, repo: t.repo_id, blocked_by: t.blocked_by, is_blocked: t.is_blocked })),
+        tickets: c.tickets.map((t) => ({ key: t.key, title: t.title, priority: t.priority, epic: t.epic_id, repo: t.repo_id, package: t.package, needs_you: t.needs_you === 1, blocked_by: t.blocked_by, is_blocked: t.is_blocked })),
       })),
     };
   },
@@ -113,7 +119,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   create_ticket: (a, { kodo }) =>
     kodo.createTicket(
-      { project: req(a, "project"), title: req(a, "title"), body: str(a, "body"), column: str(a, "column"), epic: str(a, "epic"), priority: str(a, "priority"), repo: str(a, "repo"), branch: str(a, "branch") },
+      { project: req(a, "project"), title: req(a, "title"), body: str(a, "body"), column: str(a, "column"), epic: str(a, "epic"), priority: str(a, "priority"), repo: str(a, "repo"), branch: str(a, "branch"), package: str(a, "package"), needs_you: a.needs_you as boolean | undefined },
       SOURCE,
     ),
   update_ticket(a, { kodo }) {

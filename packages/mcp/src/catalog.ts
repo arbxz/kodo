@@ -52,7 +52,7 @@ function tool(name: string, title: string, description: string, annotations: Too
 
 export const TOOLS: ToolDef[] = [
   // ----- reading -----
-  tool("list_projects", "List projects", "Every project with its repos, open ticket counts, blocked tickets and advisory counts. Start here.", READ, {
+  tool("list_projects", "List projects", "Every project with its repos, open ticket counts, blocked tickets, advisory counts and needs_you: true when a repo has a critical or high advisory or an open ticket is flagged needs_you (needs_you_because says which). Start here.", READ, {
     include_archived: { type: "boolean", description: "Include archived projects." },
   }),
   tool("get_project", "Get a project", "One project: its repos with branch, ahead/behind, changed files and the latest CI run, plus epics and ticket counts per column. Reads local git only, unless fetch is true.", NETWORK, {
@@ -98,6 +98,8 @@ export const TOOLS: ToolDef[] = [
     priority,
     repo: { type: "string", maxLength: 200, description: "Scope to one of the project's repos (id or name)." },
     branch: { type: "string", maxLength: 250, description: "The branch the work is on." },
+    package: { type: "string", maxLength: 214, description: "One package inside the repo (a monorepo workspace member), by its package.json name. Needs repo." },
+    needs_you: { type: "boolean", description: "Flag it for the owner's attention. Only when the owner asked, or something truly needs their decision." },
   }, ["project", "title"]),
   tool("update_ticket", "Update a ticket", "Change a ticket's title, body, epic, priority, repo or branch. Pass null to clear epic, repo or branch.", WRITE, {
     ticket,
@@ -107,6 +109,8 @@ export const TOOLS: ToolDef[] = [
     priority,
     repo: { type: "string", maxLength: 200, nullable: true, description: "Repo id or name, or null." },
     branch: { type: "string", maxLength: 250, nullable: true, description: "Branch, or null." },
+    package: { type: "string", maxLength: 214, nullable: true, description: "Package name inside the ticket's repo, or null." },
+    needs_you: { type: "boolean", description: "Set or clear the owner's needs-you flag." },
   }, ["ticket"]),
   tool("move_ticket", "Move a ticket", "Move a ticket to a column, optionally before or after another ticket there. Moving into the last column is refused while a ticket that blocks it isn't done.", WRITE, {
     ticket,

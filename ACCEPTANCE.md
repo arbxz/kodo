@@ -34,6 +34,10 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - Given commit messages containing emails, `@handles` and trailers (`Signed-off-by`, `Co-Authored-By`, `Reviewed-by`), no API response, MCP result, log line or cache file shall contain any of those names or emails. *(core test greps every output channel for the fixtures)*
 - CI run objects shall carry no actor or triggering-user field. *(type test + runtime key check)*
 
+## 5b. Package scope and "needs you"
+- A ticket may name one package inside its repo; naming one without a repo, or a name npm wouldn't accept, shall fail with `invalid`; clearing the repo clears the package. *(core + mcp test)*
+- A project shall show "needs you" when any of its repos has a critical or high advisory, or an open ticket (not in the last column) is flagged `needs_you`; low and moderate advisories shall not. *(core + mcp test)*
+
 ## 6. MCP
 - The server shall advertise exactly the tools in `packages/mcp/src/catalog.ts`; each has a handler. *(mcp test)*
 - Unknown arguments shall be refused with `unknown_field`. *(mcp test)*

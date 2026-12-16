@@ -123,6 +123,12 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // 2: a ticket can name one package inside its repo (monorepos), and can be
+  // flagged "needs you" by hand.
+  `
+  ALTER TABLE ticket ADD COLUMN package TEXT;
+  ALTER TABLE ticket ADD COLUMN needs_you INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): Db {

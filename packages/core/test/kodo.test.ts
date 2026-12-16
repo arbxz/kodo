@@ -274,3 +274,39 @@ describe("changes from another process", () => {
     }
   });
 });
+
+describe("package scope and needs you", () => {
+  it("scopes a ticket to one package in its repo, and clears it with the repo", async () => {
+    const { k, root } = kodo();
+    await k.createProject({ name: "Mono", repoPaths: [makeRepo(root, "mono")] }, "ui");
+    assert.equal(code(() => k.createTicket({ project: "Mono", title: "x", package: "@acme/ui" }, "ui")), "invalid");
+    const t = k.createTicket({ project: "Mono", title: "Button focus ring", repo: "mono", package: "@acme/ui" }, "ui");
+    assert.equal(t.package, "@acme/ui");
+    assert.equal(code(() => k.updateTicket(t.key, { package: "Not A Name" }, "ui")), "invalid");
+    assert.equal(k.updateTicket(t.key, { repo: null }, "ui").package, null);
+  });
+
+  it("needs you for critical or high advisories, or a flagged open ticket, and not for lower ones", async () => {
+    let severity = "moderate";
+    const { k, root } = kodo({
+      collectors: {
+        audit: async () => [{ vulnerabilities: [{ name: "pkg", severity, title: "Bad", url: "", fixAvailable: false, fixIsBreaking: false } as never], totalCount: 1, fixableCount: 0, breakingFixCount: 0, bySeverity: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } }],
+      },
+    });
+    const p = await k.createProject({ name: "App", repoPaths: [makeRepo(root, "app")] }, "ui");
+    const [repo] = k.repos(p.id);
+    await k.runAudit(repo.id);
+    assert.equal(k.needsYou("App").needs_you, false);
+    severity = "high";
+    await k.runAudit(repo.id);
+    assert.deepEqual(k.needsYou("App"), { needs_you: true, advisories: { critical: 0, high: 1 }, tickets: [] });
+
+    severity = "low";
+    await k.runAudit(repo.id);
+    const t = k.createTicket({ project: "App", title: "Pick a licence", needs_you: true }, "ui");
+    assert.deepEqual(k.needsYou("App"), { needs_you: true, advisories: { critical: 0, high: 0 }, tickets: [t.key] });
+    k.moveTicket(t.key, { column: "Done" }, "ui");
+    assert.equal(k.needsYou("App").needs_you, false, "a done ticket no longer needs you");
+    assert.equal(code(() => k.updateTicket(t.key, { needs_you: "yes" as never }, "ui")), "invalid");
+  });
+});

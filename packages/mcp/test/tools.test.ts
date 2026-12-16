@@ -106,6 +106,22 @@ describe("the board through MCP", () => {
     assert.equal((await call("get_board", { project: "Demo" })).data.columns[0].tickets[0].key, "DEMO-1");
   });
 
+  it("scopes tickets to a package and flags them needs-you", async () => {
+    const { call } = await demo();
+    const t = await call("create_ticket", { project: "Demo", title: "Fix the date picker", repo: "web", package: "@demo/ui", needs_you: true });
+    assert.ok(t.ok, t.text);
+    const board = await call("get_board", { project: "Demo" });
+    assert.deepEqual(
+      (({ package: pkg, needs_you }) => ({ pkg, needs_you }))(board.data.columns[0].tickets[0]),
+      { pkg: "@demo/ui", needs_you: true },
+    );
+    const list = await call("list_projects");
+    assert.deepEqual(list.data[0].needs_you_because.tickets, ["DEMO-1"]);
+    assert.equal(list.data[0].needs_you, true);
+    assert.ok((await call("update_ticket", { ticket: "DEMO-1", needs_you: false })).ok);
+    assert.equal((await call("list_projects")).data[0].needs_you, false);
+  });
+
   it("keeps todos and ideas", async () => {
     const { call } = await demo();
     const t = await call("add_todo", { title: "Renew domain", due: "2027-01-10", project: "Demo" });

@@ -51,7 +51,7 @@ Open Kodo → Projects grid (health per project) → open a project → Board / 
 | `project_repo` | project_id, repo_id, added_at. Many-to-many: a shared backend can be in several projects |
 | `board_column` | id, board (project id or `todos`), name, position, wip_limit |
 | `epic` | id, project_id, title, summary, status, position |
-| `ticket` | id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, position, created_at, closed_at, archived_at |
+| `ticket` | id, project_id, number, title, body, column_id, epic_id, priority, repo_id, package (one monorepo package, needs repo_id), branch, needs_you (set by hand), position, created_at, closed_at, archived_at |
 | `ticket_link` | from_id, to_id, kind (`blocks`, `relates`); unique pair |
 | `todo` | id, title, notes, column_id, due, project_id?, position, archived_at |
 | `idea` | id, text, tags (json), project_id?, promoted_to?, created_at, archived_at |
