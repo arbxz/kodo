@@ -1,0 +1,14 @@
+{
+  "name": "kodo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first project and dev management app that Claude drives over MCP",
+  "engines": { "node": ">=22.18" },
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build"
+  }
+}

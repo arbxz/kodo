@@ -1,0 +1,27 @@
+{
+  "name": "@arbxz/repo-core",
+  "version": "0.1.0",
+  "description": "Project discovery, git status, CI lookup and dependency audits, shared by Kodo and depstorm",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.18" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node --import tsx --import ./test/helpers/isolate-git.ts --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "consola": "^3.4.2",
+    "execa": "^10.0.1",
+    "simple-git": "^4.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
