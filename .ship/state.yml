@@ -31,15 +31,15 @@ phases:
     checks:
       oss_verdict: true
   2_spec:
-    status: todo
+    status: done
     gate_passed: false
     commit_sha: null
     checked_at: null
     judge:
-      score: null
+      score: 87
       threshold: 80
     checks:
-      acceptance_machine_checkable: null
+      acceptance_machine_checkable: true
   3_build:
     status: todo
     gate_passed: false

@@ -35,6 +35,8 @@ pnpm -r typecheck
 pnpm -r test
 pnpm lint
 pnpm -r build
+pnpm e2e              # scripts/e2e-core-promise.mjs: real MCP client, temp repos (ACCEPTANCE §0)
+pnpm e2e:ui           # Playwright + axe on the desktop UI (ACCEPTANCE §7)
 ```
 
 ## Gotchas
