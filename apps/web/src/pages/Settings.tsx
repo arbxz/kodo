@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { Browse } from "../components/Browse";
 import { ErrorLine } from "../components/ui";
 
 const MCP_SNIPPET = (bin: string) => `{
@@ -60,6 +61,7 @@ export function Settings() {
           }}
         >
           <input type="text" aria-label="Folder to allow" placeholder="~/code" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <Browse label="Browse and allow" onError={setError} onPick={(p) => void save([...folders, p])} />
           <button type="submit">
             <Plus size={14} aria-hidden="true" /> Allow folder
           </button>

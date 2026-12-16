@@ -36,7 +36,7 @@ h1, h2, h3, p { margin: 0; }
 button {
   font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase;
   color: var(--text); background: transparent; border: 1px solid var(--line-strong); border-radius: 0;
-  padding: 7px 10px; min-height: 28px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 10px; min-height: 28px; cursor: pointer; white-space: nowrap; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out;
 }
 button svg { flex: none; }

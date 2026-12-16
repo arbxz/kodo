@@ -2,6 +2,7 @@ import { FolderSearch } from "lucide-react";
 import { useState } from "react";
 import { api, type Found, type Project } from "../api";
 import { useStore } from "../store";
+import { Browse } from "./Browse";
 import { Dialog, ErrorLine } from "./ui";
 
 /** Add a folder, tick the repos found in it, name the project. A repo already in another project can join this one too. */
@@ -14,14 +15,14 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function scan() {
+  async function scan(dir = folder) {
     setBusy(true);
     setError(null);
     try {
-      const list = await api.post<Found[]>("/discover", { folder });
+      const list = await api.post<Found[]>("/discover", { folder: dir });
       setFound(list);
       setPicked(new Set(list.filter((f) => !project || !f.inProjects.includes(project.name)).map((f) => f.path)));
-      if (!name && list.length) setName(list.length === 1 ? list[0].name : folder.split(/[\\/]/).filter(Boolean).pop() ?? "");
+      if (!name && list.length) setName(list.length === 1 ? list[0].name : dir.split(/[\\/]/).filter(Boolean).pop() ?? "");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -62,11 +63,18 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
           <span className="label">Folder</span>
           <div className="row">
             <input type="text" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/code/kodo" required />
+            <Browse
+              onError={setError}
+              onPick={(p) => {
+                setFolder(p);
+                void scan(p);
+              }}
+            />
             <button type="submit" disabled={busy || !folder.trim()}>
               <FolderSearch size={14} aria-hidden="true" /> Find repos
             </button>
           </div>
-          <span className="dim">It must be inside a folder you allowed in Settings.</span>
+          <span className="dim">Browse opens Finder. The folder must be inside one you allowed in Settings.</span>
         </label>
       </form>
       <ErrorLine error={error} />

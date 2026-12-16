@@ -118,3 +118,14 @@ describe("serving the web UI", async () => {
     }
   });
 });
+
+describe("folder chooser", async () => {
+  const { k } = kodo();
+  const api = await startApi(k, { pickFolder: async () => "/Users/me/code" });
+  after(() => api.close());
+  it("returns the picked path, behind the token", async () => {
+    assert.equal((await raw(api.port, { method: "POST", path: "/pick-folder" })).status, 401);
+    const r = await raw(api.port, { method: "POST", path: "/pick-folder", token: api.token });
+    assert.deepEqual(r.json, { path: "/Users/me/code" });
+  });
+});

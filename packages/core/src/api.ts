@@ -4,6 +4,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { KodoError } from "./errors.js";
+import { pickFolder } from "./picker.js";
 import type { ChangeEvent, Kodo, Source } from "./kodo.js";
 
 /**
@@ -34,7 +35,7 @@ function s(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-export function routes(k: Kodo): Route[] {
+export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null> } = {}): Route[] {
   return [
     route("GET", "/projects", () => k.listProjects().map((p) => ({ ...p, ...k.needsYou(p.id) }))),
     route("POST", "/projects", ({ body }) => k.createProject({ name: s(body.name), prefix: body.prefix as string | undefined, repoPaths: body.repoPaths as string[] | undefined }, SOURCE)),
@@ -69,6 +70,16 @@ export function routes(k: Kodo): Route[] {
     route("GET", "/search", ({ query }) => k.search(query.get("q") ?? "")),
     route("GET", "/activity", ({ query }) => k.listActivity(Number(query.get("limit") ?? 50))),
     route("POST", "/activity/:id/undo", ({ params }) => k.undo(Number(params.id), SOURCE)),
+    // Opens the native folder chooser on this machine; the person picks, nothing is read.
+    route("POST", "/pick-folder", async () => {
+      try {
+        return { path: await (opts.pickFolder ?? pickFolder)() };
+      } catch (err) {
+        const e = err as NodeJS.ErrnoException & { kodo?: string };
+        if (e.kodo === "conflict") throw new KodoError("conflict", e.message);
+        throw new KodoError("invalid", e.code === "ENOENT" ? "No folder chooser is available on this system; type the path instead." : "The folder chooser didn't open; type the path instead.");
+      }
+    }),
     route("GET", "/settings/folders", () => k.getSetting<string[]>("allowed_folders", [])),
     route("PUT", "/settings/folders", ({ body }) => {
       if (!Array.isArray(body.folders)) throw new KodoError("invalid", "folders must be a list of paths.");
@@ -151,9 +162,12 @@ async function serveStatic(res: http.ServerResponse, webDir: string, pathname: s
   res.end(await fs.readFile(file));
 }
 
-export async function startApi(k: Kodo, opts: { port?: number; token?: string; origin?: string; webDir?: string } = {}): Promise<ApiServer> {
+export async function startApi(
+  k: Kodo,
+  opts: { port?: number; token?: string; origin?: string; webDir?: string; pickFolder?: () => Promise<string | null> } = {},
+): Promise<ApiServer> {
   const token = opts.token ?? randomBytes(32).toString("base64url");
-  const table = routes(k);
+  const table = routes(k, opts);
   let port = 0;
 
   const server = http.createServer(async (req, res) => {
