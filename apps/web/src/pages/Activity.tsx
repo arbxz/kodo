@@ -26,7 +26,7 @@ export function Activity() {
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError } = useData(() => api.get<Entry[]>("/activity?limit=100"), []);
   return (
-    <div className="page" style={{ maxWidth: 900 }}>
+    <div className="page">
       <div className="page-head">
         <h1>Activity</h1>
       </div>

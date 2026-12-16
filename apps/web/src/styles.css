@@ -147,7 +147,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 /* ---------- ideas, activity ---------- */
 .capture textarea { min-height: 90px; font-family: var(--font-sans); font-size: 16px; }
 .list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
-.list li { border-bottom: 1px solid var(--line); padding: 12px 0; display: flex; gap: 12px; justify-content: space-between; align-items: start; }
+.list li { border-bottom: 1px solid var(--line); padding: 12px 0; display: flex; gap: 12px; justify-content: space-between; align-items: center; }
 .list li p { white-space: pre-wrap; }
 
 /* ---------- dialog ---------- */
