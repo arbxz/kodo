@@ -1,7 +1,7 @@
 import { Archive, Link2, Lock, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Board, type Repo, type Ticket } from "../api";
-import { ErrorLine } from "./ui";
+import { ErrorLine, useModal } from "./ui";
 
 /** One ticket: every field editable, links, and Archive. Saves field by field. */
 export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: string; board: Board; repos: Repo[]; onClose: () => void }) {
@@ -20,11 +20,8 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
     }, (e: Error) => setError(e.message));
   }, [ticketKey, board]);
 
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+  const ref = useRef<HTMLElement>(null);
+  useModal(ref, onClose, t !== null);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -40,12 +37,12 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
   const column = board.columns.find((c) => c.tickets.some((x) => x.key === t.key)) ?? board.columns.find((c) => c.id === t.column_id);
 
   return (
-    <div className="drawer-wrap" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="drawer" aria-label={`Ticket ${t.key}`}>
+    <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Ticket ${t.key}: ${t.title}`} ref={ref} tabIndex={-1}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <span className="label">{t.key}</span>
           <button className="icon ghost" aria-label="Close ticket" onClick={onClose}>
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
         <label className="field">
@@ -131,7 +128,7 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
                   )
                 }
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -154,7 +151,7 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
             </select>
             <input type="text" aria-label="Ticket key" placeholder="KEY-12" value={linkKey} onChange={(e) => setLinkKey(e.target.value)} />
             <button type="submit" aria-label="Add link">
-              <Link2 size={14} />
+              <Link2 size={14} aria-hidden="true" />
             </button>
           </form>
         </div>

@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+// `pnpm e2e:ui`: the web UI in a real browser, graded against ACCEPTANCE §7.
+//
+// Starts its own core on a free port with a temporary database and temporary
+// git repos (nothing of yours is read), then, at desktop and phone widths:
+//   - runs axe (WCAG 2.0/2.1 A and AA) on every page, dialog and drawer
+//   - tabs through the Projects page and the board and checks each focused
+//     control shows the 2px vermilion ring
+//   - checks the skip link, that a new page moves focus to its heading, and
+//     that a card moves between columns from the keyboard and is announced
+// Exits non-zero on any failure. Build first (`pnpm -r build`).
+//
+// The browser is the system's Chrome or Chromium, through playwright-core (no
+// download). CHROME_PATH overrides where to find it.
+
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright-core");
+const AXE = require.resolve("axe-core/axe.min.js");
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const web = path.join(root, "apps/web/dist");
+const sidecar = path.join(root, "packages/core/dist/sidecar.js");
+if (!fs.existsSync(path.join(web, "index.html")) || !fs.existsSync(sidecar)) {
+  console.error("Build first: pnpm -r build");
+  process.exit(1);
+}
+
+const failures = [];
+const fail = (msg) => {
+  failures.push(msg);
+  console.log(`  FAIL ${msg}`);
+};
+const ok = (msg) => console.log(`  ok   ${msg}`);
+
+// ---------- a world to test in ----------
+
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kodo-e2e-ui-")));
+const code = path.join(tmp, "code");
+const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
+for (const name of ["billing-service-with-a-long-name", "web"]) {
+  const dir = path.join(code, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+  for (const args of [["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "Initial commit"]]) execFileSync("git", args, { cwd: dir, env: gitEnv });
+}
+
+const core = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", sidecar], {
+  env: { ...process.env, KODO_PORT: "0", KODO_WEB_DIR: web, KODO_DATA_DIR: path.join(tmp, "data") },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const { url, token } = await new Promise((resolve, reject) => {
+  createInterface({ input: core.stdout }).once("line", (l) => resolve(JSON.parse(l)));
+  core.once("exit", (c) => reject(new Error(`core exited ${c}`)));
+});
+
+async function api(method, p, body) {
+  const res = await fetch(`${url}/api${p}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(`${method} ${p}: ${res.status} ${await res.text()}`);
+  return res.status === 204 ? null : res.json();
+}
+
+await api("PUT", "/settings/folders", { folders: [code] });
+const project = await api("POST", "/projects", { name: "Billing platform", prefix: "BILL", repoPaths: [path.join(code, "billing-service-with-a-long-name"), path.join(code, "web")] });
+await api("POST", "/projects", { name: "Web", repoPaths: [path.join(code, "web")] });
+const epic = await api("POST", "/epics", { project: project.id, title: "Invoices" });
+await api("POST", "/tickets", { project: project.id, title: "Fix duplicate webhook handling when two events for one invoice arrive together", priority: "high", epic: epic.id, repo: "web" });
+await api("POST", "/tickets", { project: project.id, title: "Pick a licence", needs_you: true });
+await api("POST", "/links", { from: "BILL-1", to: "BILL-2", kind: "blocks" });
+await api("POST", "/todos", { title: "Renew the domain", due: "2020-01-01" });
+await api("POST", "/ideas", { text: "Graph of what blocks what #ux" });
+
+// ---------- the browser ----------
+
+function chrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/opt/pw-browsers/chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  ];
+  const found = candidates.find((p) => p && fs.existsSync(p));
+  if (!found) throw new Error("No Chrome found. Set CHROME_PATH.");
+  return found;
+}
+
+const browser = await chromium.launch({ executablePath: chrome(), args: ["--no-sandbox"] });
+// axe is injected as an inline script, which the UI's CSP rightly refuses.
+const context = await browser.newContext({ bypassCSP: true, reducedMotion: "reduce" });
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+async function axe(page, where) {
+  await page.addScriptTag({ path: AXE });
+  const result = await page.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] }), TAGS);
+  if (result.violations.length === 0) return ok(`axe: ${where}`);
+  for (const v of result.violations) {
+    fail(`axe ${where}: ${v.id} (${v.impact}) ${v.help}, ${v.nodes.length} node(s): ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  }
+}
+
+/** The focus ring is a 2px solid vermilion outline on the control, or on the cell a stretched link fills. */
+async function ringOnFocus(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return { ok: false, what: "nothing focused" };
+    const target = el.matches(".cell-link") ? el.closest(".cell") : el;
+    const s = getComputedStyle(target);
+    const what = `${el.tagName.toLowerCase()}${el.className ? "." + String(el.className).split(" ")[0] : ""} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30)}"`;
+    return { ok: s.outlineStyle === "solid" && parseFloat(s.outlineWidth) >= 2 && s.outlineColor === "rgb(250, 54, 0)", what, outline: `${s.outlineWidth} ${s.outlineStyle} ${s.outlineColor}` };
+  });
+}
+
+async function tabRing(page, where, steps) {
+  let bad = 0;
+  for (let i = 0; i < steps; i++) {
+    await page.keyboard.press("Tab");
+    const r = await ringOnFocus(page);
+    if (!r.ok) {
+      bad++;
+      fail(`focus ring ${where}, stop ${i + 1}: ${r.what} has ${r.outline ?? "no outline"}`);
+    }
+  }
+  if (!bad) ok(`focus ring on ${steps} Tab stops: ${where}`);
+}
+
+const nav = (page, name) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true }).click();
+
+for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
+  console.log(`\n${label} ${viewport.width}x${viewport.height}`);
+  const page = await context.newPage();
+  await page.setViewportSize(viewport);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(url);
+  await page.getByRole("heading", { name: "Projects" }).waitFor();
+
+  // Skip link first, then it lands on main.
+  await page.keyboard.press("Tab");
+  if ((await page.evaluate(() => document.activeElement?.textContent)) === "Skip to content") ok("first Tab stop is the skip link");
+  else fail("first Tab stop is not the skip link");
+  await page.keyboard.press("Enter");
+  if (await page.evaluate(() => document.activeElement?.id === "main")) ok("skip link moves focus to the content");
+  else fail("skip link does not move focus to the content");
+
+  await page.getByRole("button", { name: "Run checks" }).click();
+  await page.getByRole("button", { name: "Run checks" }).waitFor({ timeout: 60_000 });
+  await axe(page, `${label} projects`);
+  if (label === "desktop") {
+    // Skip link, five sections, Run checks, Add project, one link per project.
+    await page.locator(".skip").focus();
+    await tabRing(page, "projects", 9);
+  }
+
+  await page.getByRole("button", { name: "Add project" }).first().click();
+  await page.getByRole("dialog", { name: "Add project" }).waitFor();
+  await page.getByLabel("Folder").fill(code);
+  await page.getByRole("button", { name: "Find repos" }).click();
+  await page.getByText("billing-service-with-a-long-name").first().waitFor();
+  await axe(page, `${label} add project dialog`);
+  await page.keyboard.press("Escape");
+  if (await page.getByRole("dialog").count()) fail("Escape does not close the dialog");
+  else ok("Escape closes the dialog");
+
+  // A new page moves focus to its heading.
+  await nav(page, "Todos");
+  await page.getByRole("heading", { name: "Todos" }).waitFor();
+  await page.waitForTimeout(100);
+  if (await page.evaluate(() => document.activeElement?.tagName === "H1" && document.activeElement.textContent === "Todos")) ok("a new page focuses its heading");
+  else fail("focus did not move to the new page's heading");
+  if ((await page.title()) === "Todos · Kodo") ok("the tab title names the page");
+  else fail(`tab title is "${await page.title()}"`);
+  await axe(page, `${label} todos`);
+  for (const p of ["Ideas", "Activity", "Settings"]) {
+    await nav(page, p);
+    await page.getByRole("heading", { name: p }).waitFor();
+    await axe(page, `${label} ${p.toLowerCase()}`);
+  }
+
+  await nav(page, "Projects");
+  await page.getByRole("button", { name: "Billing platform" }).click();
+  await page.getByRole("group", { name: "Backlog" }).waitFor();
+  await axe(page, `${label} board`);
+  for (const tab of ["Code", "Security", "Epics", "Repos"]) {
+    await page.getByRole("navigation", { name: "Project" }).getByRole("button", { name: new RegExp(tab) }).click();
+    await page.waitForTimeout(400);
+    await axe(page, `${label} ${tab.toLowerCase()}`);
+  }
+  await page.getByRole("navigation", { name: "Project" }).getByRole("button", { name: /Board/ }).click();
+  await page.getByRole("group", { name: "Backlog" }).waitFor();
+
+  // The drawer: a labelled modal, closed by Escape, focus back on the card.
+  const card = page.locator('[data-key="BILL-1"]');
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: /BILL-1/ }).waitFor();
+  await axe(page, `${label} ticket drawer`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  if (await page.evaluate(() => document.activeElement?.getAttribute("data-key") === "BILL-1")) ok("closing the drawer gives focus back to the card");
+  else fail("focus did not return to the card after the drawer closed");
+
+  if (label === "desktop") {
+    await card.focus();
+    await tabRing(page, "board", 6);
+
+    // ACCEPTANCE §7: a card moves between columns from the keyboard, and it is announced.
+    await card.focus();
+    await page.keyboard.press("Alt+ArrowRight");
+    await page.getByRole("group", { name: "Ready" }).locator('[data-key="BILL-1"]').waitFor({ timeout: 5000 }).catch(() => {});
+    const inReady = await page.getByRole("group", { name: "Ready" }).locator('[data-key="BILL-1"]').count();
+    const said = await page.locator('[aria-live="polite"]').innerText();
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute("data-key"));
+    if (inReady && /BILL-1 moved to Ready/.test(said) && focused === "BILL-1") ok(`Alt+Right moved the card, kept focus on it, and said "${said.trim()}"`);
+    else fail(`keyboard move: in Ready=${inReady}, announced="${said}", focus on ${focused}`);
+    await page.keyboard.press("Alt+ArrowLeft");
+    await page.getByRole("group", { name: "Backlog" }).locator('[data-key="BILL-1"]').waitFor({ timeout: 5000 });
+    // Back in Backlog it is last; Alt+Up takes it to the top.
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.waitForFunction(() => /position 1 of 2/.test(document.querySelector('[aria-live="polite"]')?.textContent ?? ""), null, { timeout: 5000 }).then(
+      () => ok("Alt+Up reorders within the column and says where it went"),
+      () => fail("Alt+Up did not reorder within the column"),
+    );
+    const order = await page.getByRole("group", { name: "Backlog" }).locator("[data-key]").evaluateAll((els) => els.map((e) => e.getAttribute("data-key")));
+    if (order[0] === "BILL-1") ok("the board shows the new order");
+    else fail(`Backlog order is ${order.join(", ")}`);
+  }
+
+  if (errors.length) fail(`${label}: page errors: ${errors.join(" | ")}`);
+  await page.close();
+}
+
+await browser.close();
+core.kill();
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(failures.length ? `\n${failures.length} failure(s)` : "\nOK");
+process.exit(failures.length ? 1 : 0);

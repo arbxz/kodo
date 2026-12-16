@@ -16,7 +16,7 @@ export const IDENTITY_PLACEHOLDERS = ["%an", "%aN", "%ae", "%aE", "%al", "%cn", 
 const TRAILER = /^\s*(signed-off-by|co-authored-by|reviewed-by|acked-by|tested-by|reported-by|suggested-by|helped-by|cc|reviewed-on|approved-by)\s*:.*$/gim;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const ANGLE_EMAIL = /<[^<>\s]+@[^<>\s]+>/g;
-const HANDLE = /(^|[\s(\[,;:])@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?![A-Za-z0-9@./-])/g;
+const HANDLE = /(^|[\s([,;:])@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?![A-Za-z0-9@./-])/g;
 
 export function sanitizeText(text: string): string {
   return text

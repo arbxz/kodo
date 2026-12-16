@@ -1,5 +1,5 @@
 import { Check, CircleDashed, Loader, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import type { CiRun } from "../api";
 
 export function Mark() {
@@ -53,25 +53,62 @@ export function ago(iso: string | null | undefined): string {
   return `${Math.round(h / 24)} days ago`;
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * What a modal owes the keyboard: focus moves in when it opens, Tab and
+ * Shift+Tab stay inside it, Escape closes it, and focus goes back to
+ * whatever opened it.
+ */
+export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void, ready = true): void {
+  const close = useRef(onClose);
   useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!ready) return;
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const box = ref.current;
+    const first = box?.querySelector<HTMLElement>("input, select, textarea, button:not(.icon)");
+    if (first) first.focus();
+    else box?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+      } else if (e.key === "Tab" && box) {
+        const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => (el.checkVisibility ? el.checkVisibility() : true));
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !box.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);
-      prev?.focus();
+      if (prev?.isConnected) prev.focus();
     };
-  }, [onClose]);
+  }, [ref, ready]);
+}
+
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useModal(ref, onClose);
   return (
-    <div className="dialog-wrap" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+    <div className="dialog-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={id} ref={ref} tabIndex={-1}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <h2>{title}</h2>
+          <h2 id={id}>{title}</h2>
           <button className="icon ghost" aria-label="Close" onClick={onClose}>
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
         {children}
@@ -86,4 +123,26 @@ export function ErrorLine({ error }: { error: string | null }) {
       {error}
     </p>
   ) : null;
+}
+
+/** dnd-kit's own words assume its keyboard sensor, which Kodo doesn't use; moves are announced by the boards. */
+export function dndA11y(instructions: string) {
+  return {
+    screenReaderInstructions: { draggable: instructions },
+    announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
+  };
+}
+
+
+/**
+ * A box that scrolls sideways on a narrow screen. It takes focus so the
+ * keyboard can scroll it too, and is named so that stop makes sense.
+ */
+export function Scroller({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className="table-wrap" role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
 }

@@ -13,7 +13,7 @@ interface Row extends Project {
 }
 
 /** What one repo's check found. A shared repo is checked once and counts for every project it is in. */
-interface RepoCheck {
+export interface RepoCheck {
   behind: number;
   ahead: number;
   changed: number;
@@ -44,7 +44,7 @@ async function checkRepo(id: string): Promise<RepoCheck> {
 }
 
 /** One line for a card once its repos are checked. */
-function summary(checks: RepoCheck[]): string {
+export function summary(checks: RepoCheck[]): string {
   const sum = (f: (c: RepoCheck) => number) => checks.reduce((n, c) => n + f(c), 0);
   const parts = [
     sum((c) => c.behind) && `${sum((c) => c.behind)} behind`,
@@ -59,6 +59,7 @@ function summary(checks: RepoCheck[]): string {
 /** The home grid: one cell per project, "needs you" first. */
 export function Projects() {
   const go = useStore((s) => s.go);
+  const announce = useStore((s) => s.announce);
   const [adding, setAdding] = useState(false);
   const [checks, setChecks] = useState<Record<string, RepoCheck | "running">>({});
   const [checking, setChecking] = useState(false);
@@ -80,6 +81,7 @@ export function Projects() {
   async function checkAll(rows: Row[]) {
     const ids = [...new Set(rows.flatMap((r) => r.repoIds))];
     setChecking(true);
+    announce(`Checking ${ids.length} repo${ids.length === 1 ? "" : "s"}.`);
     setChecks(Object.fromEntries(ids.map((id) => [id, "running" as const])));
     const queue = [...ids];
     await Promise.all(
@@ -91,6 +93,7 @@ export function Projects() {
       }),
     );
     setChecking(false);
+    announce(`Checks finished for ${ids.length} repo${ids.length === 1 ? "" : "s"}.`);
   }
 
   function cardCheck(p: Row): { text: string; running: boolean } | null {
@@ -128,10 +131,14 @@ export function Projects() {
       {data && data.length > 0 && (
         <div className="grid">
           {data.map((p) => (
-            <button key={p.id} className="cell" onClick={() => go("project", p.id)}>
+            <article key={p.id} className="cell">
               <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
                 <h2 title={p.name}>
-                  <Mark /> <span className="clamp">{p.name}</span>
+                  <Mark />
+                  {/* The name is the link; its ::after stretches over the whole cell, so the cell clicks through. */}
+                  <button className="cell-link" onClick={() => go("project", p.id)}>
+                    <span className="clamp">{p.name}</span>
+                  </button>
                 </h2>
                 {p.needs_you && <span className="tag needs">Needs you</span>}
               </div>
@@ -167,14 +174,14 @@ export function Projects() {
                 {(() => {
                   const c = cardCheck(p);
                   return c ? (
-                    <span className={`check${c.running ? " running" : c.text === "All clear" ? " clear" : " found"}`} role="status">
+                    <span className={`check${c.running ? " running" : c.text === "All clear" ? " clear" : " found"}`}>
                       {c.running && <RefreshCw size={12} aria-hidden="true" className="spin" />} {c.text}
                     </span>
                   ) : null;
                 })()}
               </div>
               <span className="slot label">SEO · A11y · Lighthouse: coming in v0.6</span>
-            </button>
+            </article>
           ))}
         </div>
       )}

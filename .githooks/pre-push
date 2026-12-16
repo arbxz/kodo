@@ -1,0 +1,34 @@
+#!/bin/sh
+# Runs before every push (pnpm install points git here: core.hooksPath=.githooks).
+# 1. The commits being pushed carry no personal information (scripts/check-commits.mjs).
+# 2. Lint, build, typecheck and tests pass, the same order CI uses.
+# Skip only when asked to for a specific push: git push --no-verify.
+set -eu
+
+zero=0000000000000000000000000000000000000000
+ranges=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue   # deleting a branch pushes no commits
+  if [ "$remote_sha" = "$zero" ]; then
+    ranges="$ranges|$local_sha --not --remotes"   # a new branch: whatever no remote has yet
+  else
+    ranges="$ranges|$remote_sha..$local_sha"
+  fi
+done
+
+if [ -n "$ranges" ]; then
+  echo "pre-push: checking commits for personal information"
+  old_ifs=$IFS; IFS='|'
+  # shellcheck disable=SC2086
+  set -- $ranges
+  IFS=$old_ifs
+  shift   # the empty field before the first |
+  node scripts/check-commits.mjs "$@"
+fi
+
+echo "pre-push: lint, build, typecheck, test"
+pnpm lint
+pnpm -r build
+pnpm -r typecheck
+pnpm -r test
+pnpm test:scripts

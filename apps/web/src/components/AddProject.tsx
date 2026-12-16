@@ -8,6 +8,7 @@ import { Dialog, ErrorLine } from "./ui";
 /** Add a folder, tick the repos found in it, name the project. A repo already in another project can join this one too. */
 export function AddProject({ onClose, project }: { onClose: () => void; project?: { id: string; name: string } }) {
   const go = useStore((s) => s.go);
+  const announce = useStore((s) => s.announce);
   const [folder, setFolder] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -26,6 +27,7 @@ export function AddProject({ onClose, project }: { onClose: () => void; project?
     try {
       const list = await api.post<Found[]>("/discover", { folder: dir });
       setFound(list);
+      announce(list.length ? `Found ${list.length} repo${list.length === 1 ? "" : "s"}.` : "No git repos in that folder.");
       setPicked(new Set(list.filter((f) => !project || !f.inProjects.includes(project.name)).map((f) => f.path)));
       if (!name && list.length) setName(list.length === 1 ? list[0].name : dir.split(/[\\/]/).filter(Boolean).pop() ?? "");
     } catch (e) {

@@ -59,7 +59,7 @@ export function Ideas() {
               <span className="label">{ago(i.created_at)}</span>
             </div>
             <button className="icon ghost" aria-label="Archive idea" onClick={() => api.post(`/ideas/${i.id}/archive`, { confirm: true }).catch((e: Error) => setError(e.message))}>
-              <Archive size={14} />
+              <Archive size={14} aria-hidden="true" />
             </button>
           </li>
         ))}

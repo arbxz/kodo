@@ -18,4 +18,4 @@
 - Dark theme: oriie has none yet.
 
 ## Known limitations (documented, accepted)
-- GitHub-only CI. JS-only audits. Desktop widths only (oriie's sidebar).
+- GitHub-only CI. JS-only audits. Phone and tablet widths work (2026-12-16) but the app is designed for the desktop.

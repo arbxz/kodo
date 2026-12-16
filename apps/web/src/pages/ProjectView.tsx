@@ -1,10 +1,10 @@
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ArrowLeft, FolderPlus, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Board as BoardData, type Repo, type RepoStatus, type SecurityRow, type Ticket } from "../api";
 import { AddProject } from "../components/AddProject";
 import { TicketDrawer } from "../components/TicketDrawer";
-import { ago, Ci, ErrorLine, Mark, Severity } from "../components/ui";
+import { ago, Ci, dndA11y, ErrorLine, Mark, Scroller, Severity } from "../components/ui";
 import { useData, useStore, type Tab } from "../store";
 
 const TABS: [Tab, string][] = [
@@ -28,9 +28,9 @@ export function ProjectView() {
         <button onClick={() => go("projects")} style={{ borderTop: 0 }}>
           <ArrowLeft size={14} aria-hidden="true" /> All projects
         </button>
-        <h2 style={{ paddingTop: 12 }}>
+        <h1 style={{ paddingTop: 12 }}>
           <Mark /> {data?.name ?? "…"}
-        </h2>
+        </h1>
         {TABS.map(([id, label], i) => (
           <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
             <span className="label">{String(i + 1).padStart(2, "0")}</span> {label}
@@ -63,20 +63,50 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
   const q = new URLSearchParams(Object.entries({ epic, priority, repo }).filter(([, v]) => v)).toString();
   const { data, error: loadError } = useData(() => api.get<BoardData>(`/projects/${projectId}/board${q ? `?${q}` : ""}`), [projectId, q]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const announce = useStore((s) => s.announce);
 
-  /** The keyboard path for a drag: Alt+Left/Right moves a focused card one column. */
-  async function step(t: Ticket, dir: -1 | 1) {
-    if (!data) return;
-    const i = data.columns.findIndex((c) => c.tickets.some((x) => x.key === t.key));
-    const to = data.columns[i + dir];
-    if (!to) return;
+  async function move(key: string, target: { column: string; before?: string; after?: string }, said: string) {
     setError(null);
     try {
-      await api.post(`/tickets/${t.key}/move`, { column: to.id });
+      await api.post(`/tickets/${key}/move`, target);
+      announce(said);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      announce(`${key} was not moved.`);
     }
   }
+
+  /**
+   * The keyboard path for a drag. Alt+Left/Right moves a focused card to the
+   * next column, Alt+Up/Down moves it within its column. Focus stays on it.
+   */
+  async function step(t: Ticket, dir: "left" | "right" | "up" | "down") {
+    if (!data) return;
+    const i = data.columns.findIndex((c) => c.tickets.some((x) => x.key === t.key));
+    const col = data.columns[i];
+    if (dir === "left" || dir === "right") {
+      const to = data.columns[i + (dir === "left" ? -1 : 1)];
+      if (!to) return announce(`${t.key} is already in the ${dir === "left" ? "first" : "last"} column.`);
+      await move(t.key, { column: to.id }, `${t.key} moved to ${to.name}.`);
+    } else {
+      const j = col.tickets.findIndex((x) => x.key === t.key);
+      const other = col.tickets[j + (dir === "up" ? -1 : 1)];
+      if (!other) return announce(`${t.key} is already ${dir === "up" ? "first" : "last"} in ${col.name}.`);
+      await move(t.key, dir === "up" ? { column: col.id, before: other.key } : { column: col.id, after: other.key }, `${t.key} moved to position ${j + (dir === "up" ? 0 : 2)} of ${col.tickets.length} in ${col.name}.`);
+    }
+    refocus.current = t.key;
+  }
+
+  // A moved card is drawn again when the board reloads, maybe in another column; focus follows it there.
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!refocus.current) return;
+    const el = document.querySelector<HTMLElement>(`[data-key="${refocus.current}"]`);
+    if (el) {
+      el.focus();
+      refocus.current = null;
+    }
+  }, [data]);
 
   async function onDragEnd(e: DragEndEvent) {
     if (!e.over || !data) return;
@@ -86,12 +116,8 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
       ? { column: over.slice(4) }
       : { column: data.columns.find((c) => c.tickets.some((t) => t.key === over))!.id, before: over };
     if (target.column && "before" in target && target.before === key) return;
-    setError(null);
-    try {
-      await api.post(`/tickets/${key}/move`, target);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+    const name = data.columns.find((c) => c.id === target.column)?.name ?? "its column";
+    await move(key, target, `${key} moved to ${name}.`);
   }
 
   async function create(column: string) {
@@ -131,12 +157,12 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
           ))}
         </select>
         <span className="dim" style={{ fontSize: 12, marginLeft: "auto" }}>
-          Drag a card, or focus it and press Alt+← / Alt+→. Enter opens it.
+          Drag a card, or focus it and press Alt with the arrow keys. Enter opens it.
         </span>
       </div>
       <ErrorLine error={error ?? loadError} />
       {data && (
-        <DndContext sensors={sensors} onDragEnd={(e) => void onDragEnd(e)}>
+        <DndContext sensors={sensors} onDragEnd={(e) => void onDragEnd(e)} accessibility={BOARD_A11Y}>
           <div className="board">
             {data.columns.map((c) => (
               <Column key={c.id} id={c.id} name={c.name} count={c.tickets.length}>
@@ -193,7 +219,11 @@ function Column({ id, name, count, children }: { id: string; name: string; count
   );
 }
 
-function Card({ t, repos, epics, selected, onOpen, onStep }: { t: Ticket; repos: Repo[]; epics: BoardData["epics"]; selected: boolean; onOpen: () => void; onStep: (dir: -1 | 1) => void }) {
+const BOARD_A11Y = dndA11y("Press Enter to open. Alt with Left or Right arrow moves it to the next column; Alt with Up or Down arrow moves it within the column.");
+
+const ARROWS: Record<string, "left" | "right" | "up" | "down"> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+
+function Card({ t, repos, epics, selected, onOpen, onStep }: { t: Ticket; repos: Repo[]; epics: BoardData["epics"]; selected: boolean; onOpen: () => void; onStep: (dir: "left" | "right" | "up" | "down") => void }) {
   const drag = useDraggable({ id: t.key });
   const drop = useDroppable({ id: t.key });
   const style = drag.transform ? { transform: `translate(${drag.transform.x}px, ${drag.transform.y}px)`, zIndex: 5 } : undefined;
@@ -209,15 +239,17 @@ function Card({ t, repos, epics, selected, onOpen, onStep }: { t: Ticket; repos:
       style={style}
       {...drag.listeners}
       {...drag.attributes}
-      aria-label={`${t.key} ${t.title}`}
+      role="button"
+      tabIndex={0}
+      data-key={t.key}
       onClick={onOpen}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onOpen();
-        } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        } else if (e.altKey && ARROWS[e.key]) {
           e.preventDefault();
-          onStep(e.key === "ArrowLeft" ? -1 : 1);
+          onStep(ARROWS[e.key]);
         }
       }}
     >
@@ -262,7 +294,7 @@ function Code({ projectId }: { projectId: string }) {
       <ErrorLine error={error} />
       {!data && <p className="dim">Reading git…</p>}
       {data && (
-        <div className="table-wrap">
+        <Scroller label="Repositories">
 <table>
           <thead>
             <tr>
@@ -293,7 +325,7 @@ function Code({ projectId }: { projectId: string }) {
             ))}
           </tbody>
         </table>
-</div>
+</Scroller>
       )}
       {data?.map((r) => (
         <div key={r.repo.id} className="stack">
@@ -356,7 +388,7 @@ function Security({ projectId }: { projectId: string }) {
           {r.advisories.length === 0 ? (
             <p className="dim">{r.audit ? "No advisories." : "Run an audit to check this repo's dependencies."}</p>
           ) : (
-            <div className="table-wrap">
+            <Scroller label={`Advisories in ${r.repo.name}`}>
 <table>
               <thead>
                 <tr>
@@ -364,7 +396,9 @@ function Security({ projectId }: { projectId: string }) {
                   <th>Package</th>
                   <th>Advisory</th>
                   <th>Fix</th>
-                  <th />
+                  <th>
+                    <span className="sr-only">Link</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -381,7 +415,7 @@ function Security({ projectId }: { projectId: string }) {
                 ))}
               </tbody>
             </table>
-</div>
+</Scroller>
           )}
         </div>
       ))}
@@ -460,7 +494,7 @@ function Repos({ project }: { project: { id: string; name: string; repos: Repo[]
               aria-label={`Remove ${r.name} from ${project.name}`}
               onClick={() => api.del(`/projects/${project.id}/repos/${r.id}`).catch((e: Error) => setError(e.message))}
             >
-              <Trash2 size={14} />
+              <Trash2 size={14} aria-hidden="true" />
             </button>
           </li>
         ))}

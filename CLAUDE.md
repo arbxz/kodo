@@ -30,14 +30,24 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 
 ## Verification (run after changes)
 ```sh
-pnpm install
+pnpm install          # also points git at .githooks (pre-push)
+pnpm lint             # oxlint (React, jsx-a11y) + scripts/check-no-shell.mjs
+pnpm -r build         # before typecheck: packages import each other's dist
 pnpm -r typecheck
-pnpm -r test
-pnpm lint
-pnpm -r build
+pnpm -r test          # node:test in packages, Vitest + Testing Library in apps/web
+pnpm test:scripts     # scripts/*.test.mjs (the commit checker)
 pnpm e2e              # scripts/e2e-core-promise.mjs: real MCP client, temp repos (ACCEPTANCE §0)
-pnpm e2e:ui           # Playwright + axe on the desktop UI (ACCEPTANCE §7)
+pnpm e2e:ui           # Chrome via playwright-core + axe, desktop and phone (ACCEPTANCE §7); CHROME_PATH to pick the browser
 ```
+The pre-push hook (`.githooks/pre-push`) runs `scripts/check-commits.mjs` on the commits being pushed, then lint, build, typecheck and tests. Don't bypass it with `--no-verify` unless asked to for a specific push.
+
+## Accessibility
+WCAG 2.1 AA is the bar; `docs/a11y-audit.md` is the audit and `pnpm e2e:ui` holds it. When adding UI:
+- Modals use `Dialog` or `useModal` from `components/ui.tsx` (focus in, Tab trapped, Escape, focus back).
+- Say what changed with `useStore().announce(...)` (one polite live region in `App.tsx`), not a `role="status"` per item.
+- Anything that scrolls sideways goes in `Scroller` so the keyboard can reach it.
+- A clickable card is a real `button` or a stretched link (`.cell-link`), never a `div` with `onClick`.
+- Status needs a word, not only a colour (`Severity`, `Ci`).
 
 ## Gotchas
 - repo-core tests create real temp git repos; they need `git` on PATH and isolate global git config (see `packages/repo-core/test/helpers`).

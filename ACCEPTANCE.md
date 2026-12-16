@@ -46,14 +46,18 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - No MCP tool shall run git commands other than read commands and `fetch`. *(mcp test with a spy on the git runner)*
 
 ## 7. Desktop UI
-- Every interactive element shall be reachable by keyboard with a visible 2px vermilion focus ring. *(Playwright axe + focus check)*
-- A card can be moved between columns with keyboard only (Space, arrows, Space), announced in a live region. *(Playwright)*
+- Every page, dialog and drawer shall pass axe's WCAG 2.0/2.1 A and AA rules at desktop (1440) and phone (390) widths. *(`pnpm e2e:ui`)*
+- Every interactive element shall be reachable by keyboard with a visible 2px vermilion focus ring. *(`pnpm e2e:ui` focus check)*
+- A card can be moved with the keyboard only: focused, Alt+Left/Right moves it a column, Alt+Up/Down moves it within its column; focus stays on it and the move is announced in a polite live region. (Space and Enter open it, so they are not the move keys.) *(`pnpm e2e:ui`)*
+- Dialogs and the ticket drawer are labelled modals: focus moves in, Tab stays inside, Escape closes, focus returns to what opened them. *(component test + `pnpm e2e:ui`)*
+- A skip link is the first Tab stop; opening a page names it in the tab title and moves focus to its heading. *(`pnpm e2e:ui`)*
 - Text contrast ≥ 4.5:1, control outlines ≥ 3:1 (oriie token ratios). *(axe)*
 - Severity and CI status shall always show a word, never colour alone. *(component test)*
 
 ## 8. Security
 - The core API shall bind 127.0.0.1 only and refuse requests without the launch token or with another Host. *(core test)*
-- Child processes shall be spawned with argument arrays and no shell. *(lint rule + grep in CI)*
+- Child processes shall be spawned with argument arrays and no shell. *(`scripts/check-no-shell.mjs`, part of `pnpm lint`)*
+- No commit pushed to the repo shall carry a personal identity: author and committer are on `.githooks/allowed-identities`, and messages and added lines hold no email address or the pusher's git name, email, login or home path. *(`scripts/check-commits.mjs`: pre-push hook and CI; `pnpm test:scripts`)*
 
 ## Rules
 - A criterion without a test is not done. QA grades against this file.

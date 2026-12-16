@@ -2,7 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Browse } from "../components/Browse";
-import { ErrorLine } from "../components/ui";
+import { ErrorLine, Scroller } from "../components/ui";
 
 const MCP_SNIPPET = (bin: string) => `{
   "mcpServers": {
@@ -48,7 +48,7 @@ export function Settings() {
             <li key={f}>
               <span className="mono">{f}</span>
               <button className="icon" aria-label={`Remove ${f}`} onClick={() => void save(folders.filter((x) => x !== f))}>
-                <Trash2 size={14} />
+                <Trash2 size={14} aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -74,9 +74,11 @@ export function Settings() {
           Add this to Claude Desktop's config (Settings → Developer → Edit config), or run <span className="mono">claude mcp add kodo -- node &lt;path&gt;</span> for Claude Code.
           Use the full path to <span className="mono">packages/mcp/dist/bin.js</span> in your Kodo folder. Claude's changes show up here as they happen.
         </p>
-        <pre className="mono" style={{ background: "var(--panel-2)", border: "1px solid var(--line-strong)", padding: 12, overflow: "auto", maxWidth: "100%" }}>
+        <Scroller label="Claude Desktop config">
+<pre className="mono" style={{ background: "var(--panel-2)", border: "1px solid var(--line-strong)", padding: 12, margin: 0, width: "max-content", minWidth: "100%" }}>
           {MCP_SNIPPET("/path/to/kodo/packages/mcp/dist/bin.js")}
         </pre>
+</Scroller>
       </div>
     </div>
   );

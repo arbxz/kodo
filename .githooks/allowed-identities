@@ -1,0 +1,5 @@
+# Who may author and commit in this repo, one "Name <email>" per line.
+# The owner chose (2026-12-16) that commits carry no personal identity, so
+# only the assistant's noreply identity is listed. scripts/check-commits.mjs
+# reads this file; edit it here if that decision changes.
+Claude <noreply@anthropic.com>

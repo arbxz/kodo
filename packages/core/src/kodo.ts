@@ -288,12 +288,6 @@ export class Kodo {
     return this.db.prepare("SELECT * FROM board_column WHERE board = ? ORDER BY position").all(board) as unknown as Column[];
   }
 
-  private column(id: string): Column {
-    const c = this.db.prepare("SELECT * FROM board_column WHERE id = ?").get(id) as unknown as Column | undefined;
-    if (!c) throw notFound("column", id);
-    return c;
-  }
-
   private lastColumn(board: string): Column {
     const cols = this.columns(board);
     return cols[cols.length - 1];

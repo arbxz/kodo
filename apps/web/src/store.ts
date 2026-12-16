@@ -19,6 +19,9 @@ interface State {
   changed: (e?: ChangeEvent) => void;
   setLive: (live: boolean) => void;
   dismissClaude: () => void;
+  /** Said once by the screen reader's polite live region (see App). */
+  announcement: string;
+  announce: (text: string) => void;
 }
 
 export const useStore = create<State>((set) => ({
@@ -33,6 +36,9 @@ export const useStore = create<State>((set) => ({
   changed: (e) => set((s) => ({ version: s.version + 1, claude: e?.source === "claude" ? e : s.claude })),
   setLive: (live) => set({ live }),
   dismissClaude: () => set({ claude: null }),
+  announcement: "",
+  // A trailing zero-width space makes a repeat of the same words a change, so it is read again.
+  announce: (text) => set((s) => ({ announcement: s.announcement === text ? `${text}\u200b` : text })),
 }));
 
 /** Load something from the core, again whenever anything changes. */
@@ -41,7 +47,8 @@ export function useData<T>(load: () => Promise<T>, deps: unknown[]): { data: T |
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // The caller names what the load depends on, as with useEffect.
+  // oxlint-disable-next-line react/use-memo, react/exhaustive-deps
   const run = useCallback(load, deps);
   useEffect(() => {
     let alive = true;
