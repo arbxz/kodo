@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { after, describe, it } from "node:test";
+import { KodoError } from "../src/errors.js";
+import { PERSONAL, cleanup, kodo, makeRepo, tempDir } from "./helpers/fixtures.js";
+
+after(cleanup);
+
+function code(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof KodoError) return err.code;
+    throw err;
+  }
+  return "no error";
+}
+
+async function codeAsync(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    await fn();
+  } catch (err) {
+    if (err instanceof KodoError) return err.code;
+    throw err;
+  }
+  return "no error";
+}
+
+describe("projects and repos", () => {
+  it("discovers every repo under an added folder, and creates a project from them", async () => {
+    const { k, root } = kodo();
+    makeRepo(root, "api");
+    makeRepo(root, "web");
+    const found = await k.discover(root);
+    assert.deepEqual(found.map((f) => f.name).sort(), ["api", "web"]);
+    const p = await k.createProject({ name: "Demo", repoPaths: found.map((f) => f.path) }, "ui");
+    assert.equal(p.prefix, "DEMO");
+    assert.equal(k.repos(p.id).length, 2);
+    assert.deepEqual(k.columns(p.id).map((c) => c.name), ["Backlog", "Ready", "In progress", "Review", "Done"]);
+  });
+
+  it("refuses paths outside the allowed folders, after following symlinks", async () => {
+    const { k, root } = kodo();
+    const outside = makeRepo(tempDir(), "elsewhere");
+    fs.symlinkSync(outside, path.join(root, "link"));
+    assert.equal(await codeAsync(() => k.createProject({ name: "X", repoPaths: [outside] }, "ui")), "path_not_allowed");
+    assert.equal(await codeAsync(() => k.createProject({ name: "Y", repoPaths: [path.join(root, "link")] }, "ui")), "path_not_allowed");
+    assert.equal(await codeAsync(() => k.discover(outside)), "path_not_allowed");
+  });
+
+  it("keeps a repo in one project only", async () => {
+    const { k, root } = kodo();
+    const repo = makeRepo(root, "api");
+    await k.createProject({ name: "One", repoPaths: [repo] }, "ui");
+    assert.equal(await codeAsync(() => k.createProject({ name: "Two", repoPaths: [repo] }, "ui")), "repo_in_project");
+  });
+});
+
+describe("tickets, dependencies and moves", async () => {
+  const { k } = kodo();
+  const p = await k.createProject({ name: "Kodo" }, "ui");
+
+  it("numbers tickets per project and never reuses a number", () => {
+    const a = k.createTicket({ project: "kodo", title: "A" }, "ui");
+    const b = k.createTicket({ project: "kodo", title: "B" }, "ui");
+    assert.deepEqual([a.key, b.key], ["KODO-1", "KODO-2"]);
+    k.archiveTicket(b.key, true, "ui");
+    assert.equal(k.createTicket({ project: "kodo", title: "C" }, "ui").key, "KODO-3");
+    assert.equal(k.ticket("kodo-1").id, a.id);
+  });
+
+  it("refuses to close a ticket while a blocker is open, and names it", () => {
+    k.link("KODO-1", "KODO-3", "blocks", "claude");
+    assert.deepEqual(k.view(k.ticket("KODO-3")).blocked_by, ["KODO-1"]);
+    let err: KodoError | undefined;
+    try {
+      k.moveTicket("KODO-3", { column: "done" }, "claude");
+    } catch (e) {
+      err = e as KodoError;
+    }
+    assert.equal(err?.code, "blocked");
+    assert.deepEqual(err?.details.blockers, ["KODO-1"]);
+    assert.match(err?.message ?? "", /KODO-3 is blocked by KODO-1/);
+    k.moveTicket("KODO-1", { column: "Done" }, "claude");
+    assert.ok(k.ticket("KODO-1").closed_at);
+    k.moveTicket("KODO-3", { column: "Done" }, "claude");
+  });
+
+  it("rejects cycles and self-links", () => {
+    const x = k.createTicket({ project: p.id, title: "X" }, "ui").key;
+    const y = k.createTicket({ project: p.id, title: "Y" }, "ui").key;
+    const z = k.createTicket({ project: p.id, title: "Z" }, "ui").key;
+    k.link(x, y, "blocks", "ui");
+    k.link(y, z, "blocks", "ui");
+    assert.equal(code(() => k.link(z, x, "blocks", "ui")), "cycle");
+    assert.equal(code(() => k.link(x, x, "relates", "ui")), "invalid");
+    k.link(z, x, "relates", "ui");
+    assert.deepEqual(k.view(k.ticket(x)).relates, [z]);
+  });
+
+  it("moves a card by writing only its own row", () => {
+    const keys = ["M1", "M2", "M3"].map((t) => k.createTicket({ project: p.id, title: t, column: "Ready" }, "ui").key);
+    const before = new Map((k.db.prepare("SELECT id, position FROM ticket").all() as { id: string; position: string }[]).map((r) => [r.id, r.position]));
+    k.moveTicket(keys[2], { column: "Ready", before: keys[0] }, "ui");
+    const after = k.db.prepare("SELECT id, position FROM ticket").all() as { id: string; position: string }[];
+    const changed = after.filter((r) => before.get(r.id) !== r.position);
+    assert.equal(changed.length, 1);
+    const ready = k.board(p.id).columns.find((c) => c.name === "Ready");
+    assert.deepEqual(ready?.tickets.map((t) => t.title), ["M3", "M1", "M2"]);
+  });
+
+  it("validates fields and refuses archiving without confirm", () => {
+    assert.equal(code(() => k.createTicket({ project: p.id, title: " " }, "ui")), "invalid");
+    assert.equal(code(() => k.createTicket({ project: p.id, title: "P", priority: "urgent" }, "ui")), "invalid");
+    assert.equal(code(() => k.archiveTicket("KODO-2", false, "ui")), "confirm_required");
+    assert.equal(code(() => k.moveTicket("KODO-2", { column: "Nope" }, "ui")), "not_found");
+  });
+});
+
+describe("todos, ideas and search", () => {
+  it("has a todo board with no project", () => {
+    const { k } = kodo();
+    const t = k.addTodo({ title: "Renew domain", due: "2026-12-31" }, "claude");
+    assert.equal(k.todoBoard().columns[0].todos[0].id, t.id);
+    k.updateTodo(t.id, { column: "done" }, "ui");
+    assert.equal(k.todoBoard().columns.at(-1)?.todos[0].title, "Renew domain");
+    assert.equal(code(() => k.addTodo({ title: "x", due: "next week" }, "ui")), "invalid");
+  });
+
+  it("captures ideas up to 10,000 characters with tags", () => {
+    const { k } = kodo();
+    const i = k.captureIdea({ text: "a".repeat(10000), tags: ["UX", "ux", "later"] }, "claude");
+    assert.deepEqual(i.tags, ["ux", "later"]);
+    assert.equal(code(() => k.captureIdea({ text: "a".repeat(10001) }, "claude")), "invalid");
+    assert.equal(k.ideas({ tag: "later" }).length, 1);
+  });
+
+  it("finds tickets, todos and ideas, treating % and _ literally", async () => {
+    const { k } = kodo();
+    await k.createProject({ name: "S" }, "ui");
+    k.createTicket({ project: "s", title: "Fix 100% CPU" }, "ui");
+    k.addTodo({ title: "CPU check" }, "ui");
+    k.captureIdea({ text: "Graph CPU over time" }, "ui");
+    assert.equal(k.search("cpu").length, 3);
+    assert.equal(k.search("100%").length, 1);
+    assert.equal(k.search("%").length, 1);
+  });
+});
+
+describe("activity and undo", () => {
+  it("logs every write with its source and undoes a move", async () => {
+    const { k } = kodo();
+    await k.createProject({ name: "U" }, "ui");
+    const t = k.createTicket({ project: "u", title: "Undo me" }, "claude");
+    k.moveTicket(t.key, { column: "Review" }, "claude");
+    const [move] = k.listActivity(1);
+    assert.equal(move.source, "claude");
+    assert.equal(move.entity, "ticket");
+    k.undo(move.id, "ui");
+    assert.equal(k.board("u").columns[0].tickets[0].key, t.key);
+    assert.equal(code(() => k.undo(move.id, "ui")), "conflict");
+  });
+
+  it("undoes a link and a creation", async () => {
+    const { k } = kodo();
+    await k.createProject({ name: "L" }, "ui");
+    const a = k.createTicket({ project: "l", title: "A" }, "ui");
+    const b = k.createTicket({ project: "l", title: "B" }, "ui");
+    k.link(a.key, b.key, "blocks", "claude");
+    k.undo(k.listActivity(1)[0].id, "ui");
+    assert.deepEqual(k.view(k.ticket(b.key)).blocked_by, []);
+    const idea = k.captureIdea({ text: "oops" }, "claude");
+    const created = k.listActivity(5).find((x) => x.entity_id === idea.id);
+    k.undo(created!.id, "ui");
+    assert.equal(k.ideas().length, 0);
+  });
+});
+
+describe("privacy across output channels", () => {
+  it("keeps names and emails out of repo status and the activity log", async () => {
+    const { k, root } = kodo({
+      collectors: {
+        gitStatus: async () => ({ branch: "main", detached: false, upstream: null, ahead: 0, behind: 0, changed: 0, untracked: 0, stashes: 0, lastTag: null, lastCommit: null, repo: "o/r", fetchedAt: null }),
+        ci: async () => undefined,
+      },
+    });
+    const repo = makeRepo(root, "app", "Ship it, thanks @octo-dana\n\nSigned-off-by: Ada Example <ada.secret@example.com>\nCc: carol@corp.example");
+    const p = await k.createProject({ name: "Priv", repoPaths: [repo] }, "ui");
+    const status = await k.projectCode(p.id);
+    assert.equal(status[0].ci, "unknown");
+    const channels = JSON.stringify(status) + JSON.stringify(k.listActivity(100));
+    for (const s of PERSONAL) assert.ok(!channels.includes(s), `leaked ${s}`);
+    assert.equal(status[0].commits[0].subject, "Ship it, thanks @[user]");
+  });
+});
+
+describe("security", () => {
+  const vuln = (name: string, severity: "high" | "low", fix = true) => ({ name, severity, title: `${name} issue`, url: `https://github.com/advisories/${name}`, range: "*", fixAvailable: fix, fixIsBreaking: false });
+  const result = (vs: ReturnType<typeof vuln>[]) => ({ vulnerabilities: vs, totalCount: vs.length, fixableCount: 0, breakingFixCount: 0, bySeverity: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } });
+
+  it("stores advisories, marks the ones new since the last audit, and drops fixed ones", async () => {
+    let next = [result([vuln("tar", "high")])];
+    let t = 0;
+    const { k, root } = kodo({ collectors: { audit: async () => next as never }, now: () => new Date(Date.UTC(2026, 11, 16, 9, t++)) });
+    const repo = makeRepo(root, "app");
+    const p = await k.createProject({ name: "Sec", repoPaths: [repo] }, "ui");
+    const id = k.repos(p.id)[0].id;
+    await k.runAudit(id);
+    assert.deepEqual(k.security(p.id)[0].advisories.map((a) => [a.package, a.is_new]), [["tar", false]]);
+    next = [result([vuln("tar", "high"), vuln("minimist", "low")])];
+    await k.runAudit(id);
+    assert.deepEqual(k.security(p.id)[0].advisories.map((a) => [a.package, a.is_new]), [["tar", false], ["minimist", true]]);
+    next = [result([vuln("minimist", "low")])];
+    await k.runAudit(id);
+    assert.deepEqual(k.security(p.id)[0].advisories.map((a) => a.package), ["minimist"]);
+  });
+
+  it("keeps the last advisories when an audit fails, and records the error", async () => {
+    let fail = false;
+    const { k, root } = kodo({ collectors: { audit: async () => { if (fail) throw new Error("npm exploded"); return [result([vuln("tar", "high")])] as never; } } });
+    const p = await k.createProject({ name: "Fail", repoPaths: [makeRepo(root, "app")] }, "ui");
+    const id = k.repos(p.id)[0].id;
+    await k.runAudit(id);
+    fail = true;
+    const run = await k.runAudit(id);
+    assert.equal(run.error, "npm exploded");
+    assert.equal(k.security(p.id)[0].advisories.length, 1);
+  });
+});

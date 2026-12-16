@@ -13,7 +13,7 @@
 | Language / runtime | TypeScript, Node 24 (engines `>=22.18`) | Same as depstorm; shared core |
 | Repo tooling | pnpm workspace | Same as owner's other repos |
 | Git / CI / audits | `@arbxz/repo-core` (from depstorm: simple-git, execa, `gh`) | Reuse, tested |
-| Storage | SQLite via `better-sqlite3`, one file | Relational data (epics, links, order), easy backup |
+| Storage | SQLite via built-in `node:sqlite`, one file | Relational data; no native module to build (changed from better-sqlite3, 2026-12-16) |
 | Core API | Node `http` on 127.0.0.1, random port, bearer token per launch; SSE for change events | No framework needed; loopback only |
 | MCP | `@modelcontextprotocol/sdk` 1.32.2 over stdio | Same version as depstorm and oriie |
 | Desktop | Tauri 2, React 19, Vite, Zustand, Lucide, dnd-kit | Same shell as oriie; dnd-kit for accessible drag |
