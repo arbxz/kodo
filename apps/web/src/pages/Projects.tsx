@@ -270,7 +270,7 @@ export function Projects() {
 
 const GROUPS = [
   { id: "pinned", name: "Pinned", pinned: true },
-  { id: "rest", name: "Projects", pinned: false },
+  { id: "rest", name: "Other projects", pinned: false },
 ] as const;
 
 const GRID_A11Y = dndA11y("Alt with an arrow key moves it one place; drag it into the other group to pin or unpin it.");

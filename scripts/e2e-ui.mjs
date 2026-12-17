@@ -155,7 +155,7 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(url);
-  await page.getByRole("heading", { name: "Projects" }).waitFor();
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
 
   // Skip link first, then it lands on main.
   await page.keyboard.press("Tab");
@@ -172,7 +172,7 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   else fail(`the card's site health reads "${slot}"`);
   // The core keeps each check, so after a reload the card still has it, with when it ran.
   await page.reload();
-  await page.getByRole("heading", { name: "Projects" }).waitFor();
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.locator("article", { hasText: "Billing platform" }).locator(".check").waitFor({ timeout: 5000 }).catch(() => {});
   if (/checked/.test(await page.locator("article", { hasText: "Billing platform" }).locator(".check").innerText().catch(() => ""))) ok("the card keeps the stored check and says when it ran");
   else fail("the card does not show the stored check");
@@ -210,6 +210,13 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
       () => ok("dragging a card into the Pinned row pins it"),
       () => fail("dragging a card into the Pinned row did not pin it"),
     );
+    // Every project is pinned now: the other row stays as a drop target, under its own name.
+    if (await page.getByRole("heading", { name: /^Other projects/ }).count()) ok("with everything pinned, the other row is still there to drop into");
+    else fail("the other row disappeared when every project was pinned");
+    // Leave the phone pass the same start: nothing pinned.
+    for (const p of await api("GET", "/projects")) if (p.favorite) await api("PATCH", `/projects/${p.id}`, { favorite: false });
+    await page.reload();
+    await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   }
   await axe(page, `${label} projects`);
   if (label === "desktop") {
