@@ -144,6 +144,15 @@ describe("the board through MCP", () => {
     assert.equal(moved.data.project_id, null);
   });
 
+  it("reorders projects", async () => {
+    const { call } = await demo();
+    assert.ok((await call("add_project", { name: "Zeta" })).ok);
+    assert.deepEqual((await call("list_projects")).data.map((p: { name: string }) => p.name), ["Demo", "Zeta"]);
+    const moved = await call("move_project", { project: "Zeta", before: "Demo" });
+    assert.ok(moved.ok, moved.text);
+    assert.deepEqual((await call("list_projects")).data.map((p: { name: string }) => p.name), ["Zeta", "Demo"]);
+  });
+
   it("stars a project, which lists it first with its top tickets", async () => {
     const { call } = await demo();
     await call("create_ticket", { project: "Demo", title: "Ship it", priority: "high" });
@@ -254,7 +263,7 @@ describe("projects and code", () => {
     // A shared repo's advisories flag every project it is in; tickets stay per project.
     await call("add_project", { name: "Admin", repos: [`${root}/app`] });
     const both = (await call("list_projects")).data;
-    assert.deepEqual(both.map((p: { name: string; advisories: { high?: number } }) => [p.name, p.advisories.high]), [["Admin", 1], ["Sec", 1]]);
+    assert.deepEqual(both.map((p: { name: string; advisories: { high?: number } }) => [p.name, p.advisories.high]), [["Sec", 1], ["Admin", 1]]);
     await call("create_ticket", { project: "Sec", title: "Bump lodash" });
     assert.equal((await call("get_board", { project: "Admin" })).data.columns[0].tickets.length, 0);
   });

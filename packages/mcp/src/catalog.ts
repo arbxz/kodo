@@ -59,6 +59,11 @@ export const TOOLS: ToolDef[] = [
     project,
     favorite: { type: "boolean", description: "true to star, false to unstar." },
   }, ["project", "favorite"]),
+  tool("move_project", "Reorder a project", "Move a project before or after another on the dashboard, or last with neither. Pinned projects are ordered among themselves, the rest among themselves. Undo puts it back.", WRITE, {
+    project,
+    before: { ...project, description: "Put it just before this project." },
+    after: { ...project, description: "Put it just after this project." },
+  }, ["project"]),
   tool("get_project", "Get a project", "One project: its repos with branch, ahead/behind, changed files and the latest CI run, plus epics and ticket counts per column. Reads local git only, unless fetch is true.", NETWORK, {
     project,
     fetch: { type: "boolean", description: "Run git fetch on each repo first (network). Default false." },

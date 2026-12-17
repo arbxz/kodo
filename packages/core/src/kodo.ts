@@ -35,7 +35,7 @@ export const DEFAULT_COLUMNS = ["Backlog", "Ready", "In progress", "Review", "Do
 export const TODO_COLUMNS = ["To do", "Doing", "Done"];
 export const TODOS_BOARD = "todos";
 
-export interface Project { id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null; favorite: number; last_opened_at: string | null }
+export interface Project { id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null; favorite: number; last_opened_at: string | null; position: string | null }
 export interface Repo { id: string; path: string; name: string; remote: string | null; created_at: string }
 export interface Column { id: string; board: string; name: string; position: string; wip_limit: number | null }
 export interface Epic { id: string; project_id: string; title: string; summary: string; status: string; position: string; created_at: string; archived_at: string | null }
@@ -161,6 +161,7 @@ export class Kodo {
 
   constructor(opts: KodoOptions) {
     this.db = openDb(opts.dbFile);
+    this.seedProjectPositions();
     this.now = opts.now ?? (() => new Date());
     this.collect = {
       gitStatus: (root, o) => collectGitStatus(root, o),
@@ -362,7 +363,8 @@ export class Kodo {
   // ---------- projects and repos ----------
 
   listProjects(includeArchived = false): Project[] {
-    const order = "ORDER BY favorite DESC, lower(name)";
+    // Pinned first, then the order set by hand (dragged on the dashboard), then by name.
+    const order = "ORDER BY favorite DESC, position, lower(name)";
     const sql = includeArchived ? `SELECT * FROM project ${order}` : `SELECT * FROM project WHERE archived_at IS NULL ${order}`;
     return this.db.prepare(sql).all() as unknown as Project[];
   }
@@ -380,6 +382,46 @@ export class Kodo {
     const p = this.project(ref);
     this.update("project", p.id, { favorite: favorite ? 1 : 0 }, source);
     return this.project(p.id);
+  }
+
+  /**
+   * Put a project before or after another in its group on the dashboard
+   * (pinned projects are ordered among themselves, the rest among
+   * themselves). With neither, it goes last in its group. Undoable.
+   */
+  moveProject(ref: string, to: { before?: string; after?: string }, source: Source): Project {
+    const p = this.project(ref);
+    const group = (this.db.prepare("SELECT id, position FROM project WHERE archived_at IS NULL AND favorite = ? AND id != ? ORDER BY position, lower(name)").all(p.favorite, p.id) as { id: string; position: string }[]);
+    const find = (r: string) => {
+      const other = this.project(r);
+      const i = group.findIndex((g) => g.id === other.id);
+      if (i < 0) throw new KodoError("invalid", `${other.name} is ${other.id === p.id ? "the project being moved" : p.favorite ? "not pinned" : "pinned"}; a project moves among the ${p.favorite ? "pinned" : "unpinned"} ones.`);
+      return i;
+    };
+    let position: string;
+    if (to.before) {
+      const i = find(to.before);
+      position = between(i > 0 ? group[i - 1].position : null, group[i].position);
+    } else if (to.after) {
+      const i = find(to.after);
+      position = between(group[i].position, i + 1 < group.length ? group[i + 1].position : null);
+    } else position = between(group.length ? group[group.length - 1].position : null, null);
+    this.update("project", p.id, { position }, source);
+    return this.project(p.id);
+  }
+
+  /** Projects from before positions existed get them, alphabetically, after any that have one. */
+  private seedProjectPositions(): void {
+    const unset = this.db.prepare("SELECT id FROM project WHERE position IS NULL ORDER BY lower(name)").all() as { id: string }[];
+    if (!unset.length) return;
+    tx(this.db, () => {
+      let last = (this.db.prepare("SELECT max(position) AS m FROM project").get() as { m: string | null }).m;
+      const set = this.db.prepare("UPDATE project SET position = ? WHERE id = ?");
+      for (const u of unset) {
+        last = between(last, null);
+        set.run(last, u.id);
+      }
+    });
   }
 
   /** The project was opened. View state: no activity row, nothing to undo. */
@@ -464,7 +506,8 @@ export class Kodo {
     const roots = await this.checkRepoPaths(input.repoPaths ?? []);
     const id = randomUUID();
     tx(this.db, () => {
-      this.db.prepare("INSERT INTO project (id, name, slug, prefix, created_at) VALUES (?, ?, ?, ?, ?)").run(id, name, slug, prefix, this.stamp());
+      const last = this.db.prepare("SELECT max(position) AS m FROM project").get() as { m: string | null };
+      this.db.prepare("INSERT INTO project (id, name, slug, prefix, created_at, position) VALUES (?, ?, ?, ?, ?, ?)").run(id, name, slug, prefix, this.stamp(), between(last.m, null));
       this.seedColumns(id, DEFAULT_COLUMNS);
       for (const r of roots) this.insertRepo(id, r, source);
       this.record(source, "project", id, null, this.row("project", id));

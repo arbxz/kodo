@@ -354,6 +354,41 @@ describe("dashboard: favourites, last opened, top tickets", () => {
   });
 });
 
+describe("project order", () => {
+  it("seeds positions by name, moves within a group, refuses across groups, and undoes", async () => {
+    const { k } = kodo();
+    for (const n of ["Bravo", "Alpha", "Charlie", "Delta"]) await k.createProject({ name: n }, "ui");
+    const names = () => k.listProjects().map((p) => p.name);
+    assert.deepEqual(names(), ["Bravo", "Alpha", "Charlie", "Delta"], "new projects go last");
+    k.moveProject("delta", { before: "bravo" }, "ui");
+    assert.deepEqual(names(), ["Delta", "Bravo", "Alpha", "Charlie"]);
+    k.moveProject("delta", { after: "alpha" }, "ui");
+    assert.deepEqual(names(), ["Bravo", "Alpha", "Delta", "Charlie"]);
+    k.setFavorite("charlie", true, "ui");
+    assert.deepEqual(names(), ["Charlie", "Bravo", "Alpha", "Delta"]);
+    assert.equal(code(() => k.moveProject("bravo", { before: "charlie" }, "ui")), "invalid");
+    k.moveProject("bravo", {}, "ui");
+    assert.deepEqual(names(), ["Charlie", "Alpha", "Delta", "Bravo"]);
+    k.undo(k.listActivity(1)[0].id, "ui");
+    assert.deepEqual(names(), ["Charlie", "Bravo", "Alpha", "Delta"]);
+  });
+
+  it("gives projects from before ordering a position, alphabetically", async () => {
+    const file = path.join(tempDir(), "kodo.db");
+    const { Kodo } = await import("../src/kodo.js");
+    const a = new Kodo({ dbFile: file });
+    for (const n of ["Zed", "Amy"]) await a.createProject({ name: n }, "ui");
+    a.close();
+    const { DatabaseSync } = await import("node:sqlite");
+    const raw = new DatabaseSync(file);
+    raw.exec("UPDATE project SET position = NULL");
+    raw.close();
+    const b = new Kodo({ dbFile: file });
+    assert.deepEqual(b.listProjects().map((p) => [p.name, p.position !== null]), [["Amy", true], ["Zed", true]]);
+    b.close();
+  });
+});
+
 describe("todo priority and project", () => {
   it("defaults to med, validates, and moves between projects", async () => {
     const { k } = kodo();

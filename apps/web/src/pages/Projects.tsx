@@ -1,8 +1,9 @@
 import { Pin, Plus, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { api, type Project, type SiteHealth, type TopTicket } from "../api";
 import { AddProject } from "../components/AddProject";
-import { ago, CATEGORIES, ErrorLine, Mark, Score } from "../components/ui";
+import { ago, CATEGORIES, dndA11y, ErrorLine, Mark, Score } from "../components/ui";
 import { useData, useStore } from "../store";
 
 interface Row extends Project {
@@ -69,9 +70,61 @@ export function Projects() {
         return { ...p, repos: full.repos.length, repoIds: full.repos.map((r) => r.id), open: open.length, blocked: open.filter((t) => t.is_blocked).length };
       }),
     );
-    // Pinned first, then "needs you", then by name.
-    return rows.sort((a, b) => b.favorite - a.favorite || Number(b.needs_you) - Number(a.needs_you) || a.name.localeCompare(b.name));
+    // The core's order: pinned first, then the order dragged here.
+    return rows;
   }, []);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const [lifted, setLifted] = useState<string | null>(null);
+  // A moved card is drawn again after the reload; focus follows it there.
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!refocus.current) return;
+    const el = document.querySelector<HTMLElement>(`[data-project="${refocus.current}"] .cell-link`);
+    if (el) {
+      el.focus();
+      refocus.current = null;
+    }
+  }, [data]);
+
+  async function move(p: Row, body: { before?: string; after?: string; favorite?: boolean }, said: string) {
+    try {
+      if (body.favorite !== undefined && Boolean(p.favorite) !== body.favorite) await api.patch(`/projects/${p.id}`, { favorite: body.favorite });
+      await api.post(`/projects/${p.id}/move`, { ...(body.before ? { before: body.before } : {}), ...(body.after ? { after: body.after } : {}) });
+      announce(said);
+      reload();
+    } catch (e) {
+      announce(`Couldn't move ${p.name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** Alt+arrows: one place earlier or later among the projects of its group. */
+  async function step(rows: Row[], p: Row, dir: -1 | 1) {
+    const group = rows.filter((x) => x.favorite === p.favorite);
+    const i = group.findIndex((x) => x.id === p.id);
+    const other = group[i + dir];
+    const where = p.favorite ? "pinned projects" : "projects";
+    if (!other) return announce(`${p.name} is already ${dir < 0 ? "first" : "last"} of the ${where}.`);
+    refocus.current = p.id;
+    await move(p, dir < 0 ? { before: other.id } : { after: other.id }, `${p.name} moved to position ${i + 1 + dir} of ${group.length} ${where}.`);
+  }
+
+  async function onDragEnd(rows: Row[], e: DragEndEvent) {
+    if (!e.over) return;
+    const p = rows.find((x) => x.id === String(e.active.id));
+    const over = String(e.over.id);
+    if (!p || over === p.id) return;
+    if (over.startsWith("group:")) {
+      const pinned = over === "group:pinned";
+      return move(p, { favorite: pinned }, `${p.name} moved to the end of the ${pinned ? "pinned " : ""}projects${Boolean(p.favorite) !== pinned ? (pinned ? ", and pinned" : ", and unpinned") : ""}.`);
+    }
+    const target = rows.find((x) => x.id === over);
+    if (!target) return;
+    const pinned = Boolean(target.favorite);
+    // Within a group, a card dropped on a later one goes after it, on an earlier one before it.
+    const group = rows.filter((x) => Boolean(x.favorite) === pinned);
+    const later = Boolean(p.favorite) === pinned && group.indexOf(p) < group.indexOf(target);
+    await move(p, { favorite: pinned, ...(later ? { after: target.id } : { before: target.id }) }, `${p.name} moved ${later ? "after" : "before"} ${target.name}${Boolean(p.favorite) !== pinned ? (pinned ? ", and pinned" : ", and unpinned") : ""}.`);
+  }
 
   async function pin(p: Row) {
     const on = !p.favorite;
@@ -139,6 +192,11 @@ export function Projects() {
         </div>
       </div>
       <ErrorLine error={error} />
+      {data && data.length > 1 && (
+        <p id="project-move-hint" className="dim hint">
+          Drag a card to reorder, or focus its name and press Alt with an arrow key. Pin a project to keep it in the top row.
+        </p>
+      )}
       {data && data.length === 0 && (
         <div className="empty">
           <p>No projects yet. Add a folder and Kodo will find the repos in it.</p>
@@ -148,76 +206,171 @@ export function Projects() {
         </div>
       )}
       {data && data.length > 0 && (
-        <div className="grid">
-          {data.map((p) => (
-            <article key={p.id} className={`cell${p.favorite ? " pinned" : ""}`}>
-              <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
-                <h2 title={p.name}>
-                  <Mark />
-                  {/* The name is the link; its ::after stretches over the whole cell, so the cell clicks through. */}
-                  <button className="cell-link" onClick={() => go("project", p.id)}>
-                    <span className="clamp">{p.name}</span>
-                  </button>
-                </h2>
-                <span className="row" style={{ gap: 6, flex: "none" }}>
-                  {p.needs_you && <span className="tag needs">Needs you</span>}
-                  <button
-                    className={`icon ghost pin${p.favorite ? " on" : ""}`}
-                    aria-pressed={p.favorite === 1}
-                    aria-label={`Pin ${p.name}`}
-                    title={p.favorite ? "Pinned: listed first, with its top tickets" : "Pin: list it first, with its top tickets"}
-                    onClick={() => void pin(p)}
-                  >
-                    <Pin size={16} aria-hidden="true" fill={p.favorite ? "currentColor" : "none"} />
-                  </button>
-                </span>
-              </div>
-              <span className="label">
-                {p.prefix} · {p.repos} repo{p.repos === 1 ? "" : "s"} · {p.last_opened_at ? `opened ${ago(p.last_opened_at)}` : "never opened"}
-              </span>
-              <div className="stats">
-                <span className="stat">
-                  <b>{p.open}</b>
-                  <span className="label">Open</span>
-                </span>
-                <span className="stat">
-                  <b>{p.blocked}</b>
-                  <span className="label">Blocked</span>
-                </span>
-                <span className="stat">
-                  <b>{p.advisories.critical + p.advisories.high}</b>
-                  <span className="label">Crit + high</span>
-                </span>
-              </div>
-              <div className="notes">
-                {p.needs_you && (
-                  <span className="dim" style={{ fontSize: 12 }}>
-                    {[
-                      p.advisories.critical && `${p.advisories.critical} critical`,
-                      p.advisories.high && `${p.advisories.high} high`,
-                      p.tickets.length && `flagged: ${p.tickets.join(", ")}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+        <DndContext
+          sensors={sensors}
+          onDragStart={(e) => setLifted(String(e.active.id))}
+          onDragCancel={() => setLifted(null)}
+          onDragEnd={(e) => {
+            setLifted(null);
+            void onDragEnd(data, e);
+          }}
+          accessibility={GRID_A11Y}
+        >
+          {GROUPS.map((g) => {
+            const rows = data.filter((p) => Boolean(p.favorite) === g.pinned);
+            // With nothing pinned there is one plain grid, no headings.
+            if (!data.some((p) => p.favorite) && g.pinned) return null;
+            const headed = data.some((p) => p.favorite);
+            return (
+              <section key={g.id} className="group" aria-labelledby={headed ? `group-${g.id}` : undefined} aria-label={headed ? undefined : "Projects"}>
+                {headed && (
+                  <h2 id={`group-${g.id}`} className="group-head">
+                    {g.name} <span className="dim">{rows.length}</span>
+                  </h2>
                 )}
-                {(() => {
-                  const c = cardCheck(p);
-                  return c ? (
-                    <span className={`check${c.running ? " running" : c.text === "All clear" ? " clear" : " found"}`}>
-                      {c.running && <RefreshCw size={12} aria-hidden="true" className="spin" />} {c.text}
-                    </span>
-                  ) : null;
-                })()}
-              </div>
-              {p.favorite ? <TopTickets tickets={p.top ?? []} /> : <span className="top-empty" aria-hidden="true" />}
-              <HealthSlot health={p.health} />
-            </article>
-          ))}
-        </div>
+                <GroupGrid id={g.id} empty={g.pinned ? "" : "Every project is pinned. Drag one here to unpin it."}>
+                  {rows.map((p) => (
+                    <ProjectCard
+                      key={p.id}
+                      p={p}
+                      check={cardCheck(p)}
+                      level={headed ? 3 : 2}
+                      onOpen={() => go("project", p.id)}
+                      onPin={() => void pin(p)}
+                      onStep={(dir) => void step(data, p, dir)}
+                    />
+                  ))}
+                </GroupGrid>
+              </section>
+            );
+          })}
+          {/* The card under the pointer is drawn in a fixed layer, so the grid never grows under it. */}
+          <DragOverlay dropAnimation={null}>
+            {lifted && (() => {
+              const p = data.find((x) => x.id === lifted);
+              return p ? (
+                <div className={`cell lifted-copy${p.favorite ? " pinned" : ""}`}>
+                  <span className="name">
+                    <Mark /> {p.name}
+                  </span>
+                  <span className="label">
+                    {p.prefix} · {p.repos} repo{p.repos === 1 ? "" : "s"}
+                  </span>
+                </div>
+              ) : null;
+            })()}
+          </DragOverlay>
+        </DndContext>
       )}
       {adding && <AddProject onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+
+const GROUPS = [
+  { id: "pinned", name: "Pinned", pinned: true },
+  { id: "rest", name: "Projects", pinned: false },
+] as const;
+
+const GRID_A11Y = dndA11y("Alt with an arrow key moves it one place; drag it into the other group to pin or unpin it.");
+
+function GroupGrid({ id, empty, children }: { id: string; empty: string; children: React.ReactNode[] }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `group:${id}` });
+  return (
+    <div ref={setNodeRef} className={`grid${isOver ? " over" : ""}`}>
+      {children}
+      {children.length === 0 && empty && <p className="dim grid-empty">{empty}</p>}
+    </div>
+  );
+}
+
+const STEP_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+
+function ProjectCard({ p, check, level, onOpen, onPin, onStep }: { p: Row; check: { text: string; running: boolean } | null; level: 2 | 3; onOpen: () => void; onPin: () => void; onStep: (dir: -1 | 1) => void }) {
+  const drag = useDraggable({ id: p.id });
+  const drop = useDroppable({ id: p.id });
+  const Heading = level === 2 ? "h2" : "h3";
+  return (
+    <article
+      ref={(n) => {
+        drag.setNodeRef(n);
+        drop.setNodeRef(n);
+      }}
+      className={`cell${p.favorite ? " pinned" : ""}${drag.isDragging ? " lifted" : ""}${drop.isOver && !drag.isDragging ? " drop" : ""}`}
+      data-project={p.id}
+      {...drag.listeners}
+    >
+      <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
+        <Heading className="name" title={p.name}>
+          <Mark />
+          {/* The name is the link; its ::after stretches over the whole cell, so the cell clicks through. */}
+          <button
+            className="cell-link"
+            onClick={onOpen}
+            aria-describedby="project-move-hint"
+            onKeyDown={(e) => {
+              if (e.altKey && STEP_KEYS[e.key]) {
+                e.preventDefault();
+                onStep(STEP_KEYS[e.key]);
+              }
+            }}
+          >
+            <span className="clamp">{p.name}</span>
+          </button>
+        </Heading>
+        <span className="row" style={{ gap: 6, flex: "none" }}>
+          {p.needs_you && <span className="tag needs">Needs you</span>}
+          <button
+            className={`icon ghost pin${p.favorite ? " on" : ""}`}
+            aria-pressed={p.favorite === 1}
+            aria-label={`Pin ${p.name}`}
+            title={p.favorite ? "Pinned: listed first, with its top tickets" : "Pin: list it first, with its top tickets"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onPin}
+          >
+            <Pin size={16} aria-hidden="true" fill={p.favorite ? "currentColor" : "none"} />
+          </button>
+        </span>
+      </div>
+      <span className="label">
+        {p.prefix} · {p.repos} repo{p.repos === 1 ? "" : "s"} · {p.last_opened_at ? `opened ${ago(p.last_opened_at)}` : "never opened"}
+      </span>
+      <div className="stats">
+        <span className="stat">
+          <b>{p.open}</b>
+          <span className="label">Open</span>
+        </span>
+        <span className="stat">
+          <b>{p.blocked}</b>
+          <span className="label">Blocked</span>
+        </span>
+        <span className="stat">
+          <b>{p.advisories.critical + p.advisories.high}</b>
+          <span className="label">Crit + high</span>
+        </span>
+      </div>
+      <div className="notes">
+        {p.needs_you && (
+          <span className="dim" style={{ fontSize: 12 }}>
+            {[
+              p.advisories.critical && `${p.advisories.critical} critical`,
+              p.advisories.high && `${p.advisories.high} high`,
+              p.tickets.length && `flagged: ${p.tickets.join(", ")}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
+        {check && (
+          <span className={`check${check.running ? " running" : check.text === "All clear" ? " clear" : " found"}`}>
+            {check.running && <RefreshCw size={12} aria-hidden="true" className="spin" />} {check.text}
+          </span>
+        )}
+      </div>
+      {p.favorite ? <TopTickets tickets={p.top ?? []} /> : <span className="top-empty" aria-hidden="true" />}
+      <HealthSlot health={p.health} />
+    </article>
   );
 }
 

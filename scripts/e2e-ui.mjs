@@ -178,6 +178,15 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   else fail("the card does not show the stored check");
 
   if (label === "desktop") {
+    // Projects are reordered from the keyboard, and the order is kept.
+    await page.getByRole("button", { name: "Web", exact: true }).focus();
+    await page.keyboard.press("Alt+ArrowLeft");
+    await page.waitForFunction(() => document.querySelector("article .cell-link")?.textContent === "Web", null, { timeout: 8000 }).catch(() => {});
+    const order = await page.locator("article .cell-link").allInnerTexts();
+    const focusedWeb = await page.evaluate(() => document.activeElement?.textContent === "Web");
+    if (order[0] === "Web" && focusedWeb && (await api("GET", "/projects"))[0].name === "Web") ok("Alt+Left moves a project card earlier, keeps focus on it, and the order is saved");
+    else fail(`keyboard reorder: order ${order.join(", ")}, focus on Web=${focusedWeb}, said "${await page.locator('[aria-live="polite"]').innerText()}", saved ${(await api("GET", "/projects")).map((p) => p.name).join(", ")}`);
+
     // A pinned project is listed first, with its top tickets.
     const starBtn = page.getByRole("button", { name: "Pin Billing platform" });
     await starBtn.click();
@@ -187,6 +196,20 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
     else fail(`pinning: pressed=${await starBtn.getAttribute("aria-pressed")}, first card reads "${first.replace(/\s+/g, " ").slice(0, 120)}"`);
     if (/pinned/.test(await page.locator('[aria-live="polite"]').innerText())) ok("pinning is announced");
     else fail("pinning was not announced");
+    if ((await page.getByRole("heading", { name: /^Pinned/ }).count()) && (await page.getByRole("region", { name: /^Pinned/ }).locator("article").count()) === 1) ok("pinned projects get their own row, under a Pinned heading");
+    else fail("there is no separate Pinned row");
+
+    // Dragging a card into the Pinned row pins it.
+    const web = await page.locator("article", { hasText: "Web" }).filter({ hasNotText: "Billing" }).boundingBox();
+    const bill = await page.getByRole("region", { name: /^Pinned/ }).locator("article").first().boundingBox();
+    await page.mouse.move(web.x + 150, web.y + 120);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(web.x + 150 + ((bill.x + 150 - web.x - 150) * i) / 12, web.y + 120 + ((bill.y + 120 - web.y - 120) * i) / 12);
+    await page.mouse.up();
+    await page.getByRole("region", { name: /^Pinned/ }).locator("article", { hasText: "Web" }).waitFor({ timeout: 5000 }).then(
+      () => ok("dragging a card into the Pinned row pins it"),
+      () => fail("dragging a card into the Pinned row did not pin it"),
+    );
   }
   await axe(page, `${label} projects`);
   if (label === "desktop") {
@@ -316,6 +339,8 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
       () => ok("Alt+Up reorders within the column and says where it went"),
       () => fail("Alt+Up did not reorder within the column"),
     );
+    // The announcement comes when the move is saved; the board redraws a moment later.
+    await page.waitForFunction(() => document.querySelector('[role="group"][aria-label="Backlog"] [data-key]')?.getAttribute("data-key") === "BILL-1", null, { timeout: 5000 }).catch(() => {});
     const order = await page.getByRole("group", { name: "Backlog" }).locator("[data-key]").evaluateAll((els) => els.map((e) => e.getAttribute("data-key")));
     if (order[0] === "BILL-1") ok("the board shows the new order");
     else fail(`Backlog order is ${order.join(", ")}`);

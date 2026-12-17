@@ -102,8 +102,8 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 .cell-link:focus-visible { outline: none; }
 .cell:has(.cell-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cell-link:hover:not(:disabled) { background: none; color: inherit; }
-.cell h2 { font-size: 16px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.3; }
-.cell h2 .mark { transform: translateY(-2px); }
+.cell .name { font-size: 16px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.3; }
+.cell .name .mark { transform: translateY(-2px); }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat .label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stat b { display: block; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -294,3 +294,14 @@ a.tag:hover { text-decoration: underline; }
 .todo-form { flex-wrap: wrap; }
 .todo-form input[type="text"] { flex: 1 1 220px; }
 .todo-form select { width: auto; flex: 0 1 180px; }
+
+/* ---------- project groups (pinned, then the rest) ---------- */
+.group + .group { margin-top: 28px; }
+.group-head { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 8px; display: flex; gap: 8px; }
+.grid.over { background: var(--panel-2); }
+.grid-empty { padding: 16px; margin: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.hint { font-size: 12px; margin: -8px 0 12px; }
+.cell.lifted { opacity: 0.35; }
+.cell.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.lifted-copy { background: var(--panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow); cursor: grabbing; display: flex !important; gap: 6px; }
+.lifted-copy .name { font-weight: 700; display: flex; align-items: baseline; gap: 8px; }

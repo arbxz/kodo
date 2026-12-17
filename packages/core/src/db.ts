@@ -164,6 +164,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE project ADD COLUMN last_opened_at TEXT;
   ALTER TABLE todo ADD COLUMN priority TEXT NOT NULL DEFAULT 'med';
   `,
+  // 5: projects can be put in any order on the dashboard. Kodo seeds the
+  // positions of existing projects, alphabetically, when it opens the file.
+  `
+  ALTER TABLE project ADD COLUMN position TEXT;
+  `,
 ];
 
 export function openDb(file: string): Db {

@@ -90,6 +90,10 @@ export const HANDLERS: Record<string, Handler> = {
     const p = kodo.setFavorite(req(a, "project"), a.favorite === true, SOURCE);
     return projectSummary(kodo, p.id);
   },
+  move_project(a, { kodo }) {
+    const p = kodo.moveProject(req(a, "project"), { before: str(a, "before"), after: str(a, "after") }, SOURCE);
+    return projectSummary(kodo, p.id);
+  },
   list_projects: (a, { kodo }) => kodo.listProjects(a.include_archived === true).map((p) => projectSummary(kodo, p.id)),
 
   async get_project(a, { kodo }) {
