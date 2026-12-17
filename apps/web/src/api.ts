@@ -46,6 +46,7 @@ export type Priority = "low" | "med" | "high";
 export interface Project {
   id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null;
   needs_you: boolean; advisories: { critical: number; high: number }; tickets: string[];
+  health?: SiteHealth;
 }
 export interface Repo { id: string; path: string; name: string; remote: string | null; projects?: { id: string; name: string }[] }
 export interface Epic { id: string; title: string; summary: string; status: string }
@@ -69,3 +70,14 @@ export interface Todo { id: string; title: string; notes: string; column_id: str
 export interface Idea { id: string; text: string; tags: string[]; project_id: string | null; created_at: string }
 export interface Activity { id: number; at: string; source: "ui" | "claude"; entity: string; entity_id: string; before: unknown; after: unknown; undone_at: string | null }
 export interface Found { path: string; name: string; members: string[]; inProjects: string[] }
+
+export type SiteCategory = "performance" | "accessibility" | "best-practices" | "seo";
+export type SiteScores = Record<SiteCategory, number | null>;
+export interface SiteAudit { id: string; title: string; category: SiteCategory; score: number; weight: number; displayValue?: string }
+export interface SiteMetrics { fcpMs?: number; lcpMs?: number; tbtMs?: number; cls?: number; speedIndexMs?: number }
+export interface SiteRun { id: number; at: string; form_factor: "mobile" | "desktop"; scores: SiteScores; metrics: SiteMetrics; audits: SiteAudit[]; error: string | null; duration_ms: number | null }
+export interface Site {
+  id: string; project_id: string; url: string; label: string; form_factor: "mobile" | "desktop"; created_at: string;
+  latest: SiteRun | null; previous: SiteRun | null; drops: SiteCategory[]; running: boolean;
+}
+export interface SiteHealth { sites: number; scored: number; scores: SiteScores | null; checked_at: string | null; failed: number; drops: number }

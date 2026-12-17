@@ -57,6 +57,8 @@ Open Kodo → Projects grid (health per project) → open a project → Board / 
 | `idea` | id, text, tags (json), project_id?, promoted_to?, created_at, archived_at |
 | `advisory` | repo_id, package, severity, url, fix, first_seen, ignored_reason |
 | `activity` | id, at, source, entity, entity_id, before (json), after (json) |
+| `site` | id, project_id, url, label, form_factor (mobile/desktop), created_at, archived_at |
+| `site_run` | id, site_id, at, form_factor, performance, accessibility, best_practices, seo (0-100, null when not scored), metrics (json), audits (json, failing only), error, duration_ms. 200 kept per site |
 | `setting` | key, value (allowed folders, audit schedule, you_flag) |
 All access through prepared statements; no string-built SQL.
 
@@ -67,6 +69,7 @@ Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must b
 - `GET /boards/:board`, `POST /tickets`, `PATCH /tickets/:id`, `POST /tickets/:id/move`, `POST/DELETE /links`
 - `POST /epics`, `PATCH /epics/:id`, `POST /todos`, `PATCH /todos/:id`, `POST /ideas`, `PATCH /ideas/:id`
 - `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`
+- `GET/POST /projects/:id/sites`, `POST /sites/:id/remove` (confirm), `POST /sites/:id/run`, `GET /sites/:id/runs`; `GET /projects` carries each project's site health
 - `GET /activity`, `POST /activity/:id/undo`, `GET /events` (SSE)
 - MCP tools mirror these (see ACCEPTANCE.md §MCP and the plan doc).
 
@@ -80,6 +83,7 @@ None: single user, local. The per-launch API token is the only credential and li
 - Audits may run package managers: inherit depstorm's warning; no install scripts run.
 - Tauri CSP: `default-src 'self'`, `connect-src` limited to `http://127.0.0.1:*` for the core.
 - Secrets: none stored; GitHub auth stays in `gh`.
+- Lighthouse runs locally with `--no-enable-error-reporting`; site URLs are http(s) only and may not carry credentials.
 
 ## 10. Deployment & operations
 | | Local (dev) | Staging | Production |

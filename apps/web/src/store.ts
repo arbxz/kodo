@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { ChangeEvent } from "./api";
 
 export type Page = "projects" | "project" | "todos" | "ideas" | "activity" | "settings";
-export type Tab = "board" | "code" | "security" | "epics" | "repos";
+export type Tab = "board" | "code" | "security" | "health" | "epics" | "repos";
 
 interface State {
   page: Page;

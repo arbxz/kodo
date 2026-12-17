@@ -184,6 +184,27 @@ export const TOOLS: ToolDef[] = [
   tool("run_audit", "Run a dependency audit", "Audit a project's repos with their package manager (network: the npm registry) and store the advisories. Takes a while on big repos.", NETWORK, {
     project,
   }, ["project"]),
+
+  // ----- site health -----
+  tool("list_site_health", "List site health", "Lighthouse scores (performance, accessibility, best practices, SEO, 0-100) for each site a project checks, with the change since the run before, categories that dropped, the failing audits and the main metrics. A run that could not load the page has an error and no scores. Name a site to get its run history as well.", READ, {
+    project,
+    site: { type: "string", maxLength: 80, description: "A site id from this list: adds its last runs, newest first." },
+    history: { type: "integer", minimum: 1, maximum: 100, description: "How many runs of history with site. Default 10." },
+  }, ["project"]),
+  tool("add_site", "Add a site to check", "Have Kodo check a URL with Lighthouse for a project: a local preview (http://localhost:3000) or a deployed site. http or https only, no user name or password in it.", WRITE, {
+    project,
+    url: { type: "string", maxLength: 2048, description: "The page to check." },
+    label: { type: "string", maxLength: 80, description: "A short name, like Preview or Production." },
+    form_factor: { type: "string", enum: ["mobile", "desktop"], description: "Lighthouse's mobile or desktop settings. Default mobile." },
+  }, ["project", "url"]),
+  tool("remove_site", "Stop checking a site", "Stop checking a site. Its past runs are kept and undo brings it back. Needs confirm: true.", ARCHIVE, {
+    site: { type: "string", maxLength: 80, description: "Site id from list_site_health." },
+    confirm,
+  }, ["site", "confirm"]),
+  tool("run_site_check", "Run Lighthouse", "Run Lighthouse on this machine, in a headless Chrome, against one site or every site of a project, and store the scores. It loads the page like a browser would (network). About 10-30 seconds per site; runs queue one at a time.", NETWORK, {
+    project: { ...project, description: "Check every site of this project." },
+    site: { type: "string", maxLength: 80, description: "Check only this site (id from list_site_health)." },
+  }),
   tool("undo", "Undo a change", "Put back what a change in list_activity replaced. With no id, undoes Claude's latest change that isn't undone yet.", WRITE, {
     activity: { type: "integer", minimum: 1, description: "Activity id from list_activity." },
   }),

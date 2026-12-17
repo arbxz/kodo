@@ -6,11 +6,13 @@ import { AddProject } from "../components/AddProject";
 import { TicketDrawer } from "../components/TicketDrawer";
 import { ago, Ci, dndA11y, ErrorLine, Mark, Scroller, Severity } from "../components/ui";
 import { useData, useStore, type Tab } from "../store";
+import { SiteHealth } from "./SiteHealth";
 
 const TABS: [Tab, string][] = [
   ["board", "Board"],
   ["code", "Code"],
   ["security", "Security"],
+  ["health", "Site health"],
   ["epics", "Epics"],
   ["repos", "Repos"],
 ];
@@ -43,6 +45,7 @@ export function ProjectView() {
         {data && tab === "board" && <Board projectId={projectId} repos={data.repos} />}
         {data && tab === "code" && <Code projectId={projectId} />}
         {data && tab === "security" && <Security projectId={projectId} />}
+        {data && tab === "health" && <SiteHealth projectId={projectId} />}
         {data && tab === "epics" && <Epics projectId={projectId} />}
         {data && tab === "repos" && <Repos project={data} />}
       </section>

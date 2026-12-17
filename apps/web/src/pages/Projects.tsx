@@ -1,8 +1,8 @@
 import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { api, type Project, type RepoStatus } from "../api";
+import { api, type Project, type RepoStatus, type SiteHealth } from "../api";
 import { AddProject } from "../components/AddProject";
-import { ErrorLine, Mark } from "../components/ui";
+import { CATEGORIES, ErrorLine, Mark, Score } from "../components/ui";
 import { useData, useStore } from "../store";
 
 interface Row extends Project {
@@ -81,7 +81,8 @@ export function Projects() {
   async function checkAll(rows: Row[]) {
     const ids = [...new Set(rows.flatMap((r) => r.repoIds))];
     setChecking(true);
-    announce(`Checking ${ids.length} repo${ids.length === 1 ? "" : "s"}.`);
+    const sites = rows.reduce((n, r) => n + (r.health?.sites ?? 0), 0);
+    announce(`Checking ${ids.length} repo${ids.length === 1 ? "" : "s"}${sites ? ` and ${sites} site${sites === 1 ? "" : "s"}` : ""}.`);
     setChecks(Object.fromEntries(ids.map((id) => [id, "running" as const])));
     const queue = [...ids];
     await Promise.all(
@@ -92,8 +93,13 @@ export function Projects() {
         }
       }),
     );
+    // Lighthouse runs one site at a time in the core, so these queue there.
+    for (const r of rows.filter((x) => x.health?.sites)) {
+      const list = await api.get<{ id: string }[]>(`/projects/${r.id}/sites`).catch(() => []);
+      for (const site of list) await api.post(`/sites/${site.id}/run`).catch(() => undefined);
+    }
     setChecking(false);
-    announce(`Checks finished for ${ids.length} repo${ids.length === 1 ? "" : "s"}.`);
+    announce(`Checks finished for ${ids.length} repo${ids.length === 1 ? "" : "s"}${sites ? ` and ${sites} site${sites === 1 ? "" : "s"}` : ""}.`);
   }
 
   function cardCheck(p: Row): { text: string; running: boolean } | null {
@@ -110,7 +116,7 @@ export function Projects() {
         <h1>Projects</h1>
         <div className="row">
           {data && data.some((p) => p.repoIds.length) && (
-            <button onClick={() => checkAll(data)} disabled={checking} title="Fetch, read CI and audit dependencies in every repo">
+            <button onClick={() => checkAll(data)} disabled={checking} title="Fetch, read CI and audit dependencies in every repo, then run Lighthouse on every site">
               <RefreshCw size={14} aria-hidden="true" className={checking ? "spin" : undefined} /> {checking ? "Checking…" : "Run checks"}
             </button>
           )}
@@ -180,12 +186,36 @@ export function Projects() {
                   ) : null;
                 })()}
               </div>
-              <span className="slot label">SEO · A11y · Lighthouse: coming in v0.6</span>
+              <HealthSlot health={p.health} />
             </article>
           ))}
         </div>
       )}
       {adding && <AddProject onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+/** The card's site health: the lowest score per category across the project's sites. */
+export function HealthSlot({ health }: { health: SiteHealth | undefined }) {
+  if (!health || health.sites === 0) return <span className="slot label">Site health: no sites yet</span>;
+  if (!health.scores) {
+    return <span className="slot label">{health.failed ? "Site health: last run failed" : `Site health: ${health.sites} site${health.sites === 1 ? "" : "s"}, not run yet`}</span>;
+  }
+  const scores = health.scores;
+  const notes = [
+    health.scored > 1 && `lowest of ${health.scored} sites`,
+    health.drops > 0 && `${health.drops} drop${health.drops === 1 ? "" : "s"}`,
+    health.failed > 0 && `${health.failed} failed`,
+  ].filter(Boolean);
+  return (
+    <div className="slot health">
+      <div className="scores compact">
+        {CATEGORIES.map((c) => (
+          <Score key={c} category={c} score={scores[c]} compact />
+        ))}
+      </div>
+      {notes.length > 0 && <span className={`label${health.drops || health.failed ? " warn" : ""}`}>{notes.join(" · ")}</span>}
     </div>
   );
 }

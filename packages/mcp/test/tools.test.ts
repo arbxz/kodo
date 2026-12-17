@@ -174,6 +174,43 @@ describe("projects and code", () => {
     for (const p of PERSONAL) assert.ok(!all.includes(p), `leaked ${p}`);
   });
 
+  it("adds sites, runs Lighthouse and reports scores, changes and failing audits", async () => {
+    const { Kodo } = await import("@kodo/core");
+    const { root } = kodo();
+    const scores = [
+      { performance: 92, accessibility: 100, "best-practices": 100, seo: 90 },
+      { performance: 70, accessibility: 100, "best-practices": 100, seo: 91 },
+    ];
+    const k = new Kodo({
+      dbFile: ":memory:",
+      allowedFolders: [root],
+      collectors: {
+        ci: async () => null,
+        audit: async () => [],
+        lighthouse: async () => ({ scores: scores.shift()!, audits: [{ id: "largest-contentful-paint", title: "Largest Contentful Paint", category: "performance", score: 40, weight: 25, displayValue: "4.0 s" }], metrics: { lcpMs: 4000 }, formFactor: "mobile", durationMs: 9 }),
+      },
+    });
+    const { call } = await connect(k);
+    await call("add_project", { name: "Web" });
+    assert.equal((await call("run_site_check", { project: "Web" })).ok, false, "no sites yet");
+    assert.equal((await call("add_site", { project: "Web", url: "javascript:alert(1)" })).ok, false);
+    const added = await call("add_site", { project: "Web", url: "http://localhost:3000", label: "Preview" });
+    assert.ok(added.ok, added.text);
+    await call("run_site_check", { project: "Web" });
+    const second = await call("run_site_check", { site: added.data.id });
+    assert.ok(second.ok, second.text);
+    assert.deepEqual(second.data[0].change_since_previous, { performance: -22, seo: 1 });
+    assert.deepEqual(second.data[0].dropped, ["performance"]);
+    assert.equal(second.data[0].failing_audits[0].value, "4.0 s");
+    const health = await call("list_site_health", { project: "Web", site: added.data.id, history: 5 });
+    assert.equal(health.data.history.length, 2);
+    assert.equal(health.data.health.scores.performance, 70);
+    assert.equal((await call("list_projects")).data[0].site_health.sites, 1);
+    assert.equal((await call("remove_site", { site: added.data.id })).ok, false, "needs confirm");
+    assert.ok((await call("remove_site", { site: added.data.id, confirm: true })).ok);
+    assert.equal((await call("list_site_health", { project: "Web" })).data.sites.length, 0);
+  });
+
   it("runs an audit and lists advisories, newest first", async () => {
     const { k: _k, root } = kodo();
     const { Kodo } = await import("@kodo/core");

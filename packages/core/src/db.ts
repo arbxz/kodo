@@ -129,6 +129,34 @@ const MIGRATIONS: string[] = [
   ALTER TABLE ticket ADD COLUMN package TEXT;
   ALTER TABLE ticket ADD COLUMN needs_you INTEGER NOT NULL DEFAULT 0;
   `,
+  // 3: site health. A project names the sites it serves (a local preview or a
+  // deployed URL); every Lighthouse run keeps its four scores, so drops show.
+  `
+  CREATE TABLE site (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    url TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    form_factor TEXT NOT NULL DEFAULT 'mobile',
+    created_at TEXT NOT NULL,
+    archived_at TEXT
+  );
+  CREATE TABLE site_run (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id TEXT NOT NULL REFERENCES site(id),
+    at TEXT NOT NULL,
+    form_factor TEXT NOT NULL,
+    performance INTEGER,
+    accessibility INTEGER,
+    best_practices INTEGER,
+    seo INTEGER,
+    metrics TEXT,
+    audits TEXT,
+    error TEXT,
+    duration_ms INTEGER
+  );
+  CREATE INDEX site_run_by_site ON site_run (site_id, id);
+  `,
 ];
 
 export function openDb(file: string): Db {

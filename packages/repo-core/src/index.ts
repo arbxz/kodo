@@ -22,3 +22,4 @@ import consola from "consola";
 export function logToStderr(): void {
   consola.options.stdout = process.stderr;
 }
+export * from "./lighthouse.js";

@@ -11,7 +11,15 @@ import {
   discoverProjects,
   findGitRoot,
   groupByRepository,
+  checkSiteUrl,
+  runLighthouse,
+  SITE_CATEGORIES,
   type AuditResult,
+  type FormFactor,
+  type SiteAudit,
+  type SiteCategory,
+  type SiteCheckResult,
+  type SiteMetrics,
   type CiRun,
   type GitStatus,
 } from "@arbxz/repo-core";
@@ -59,6 +67,8 @@ export interface Collectors {
   commits: (gitRoot: string, limit: number) => Promise<SafeCommit[]>;
   /** Audit results for each package-manager project inside a repo. */
   audit: (gitRoot: string) => Promise<AuditResult[]>;
+  /** One Lighthouse run against a URL, on this machine. */
+  lighthouse: (url: string, opts: { formFactor: FormFactor }) => Promise<SiteCheckResult>;
 }
 
 export interface Advisory { repo_id: string; package: string; severity: string; title: string; url: string | null; fix: string | null; first_seen: string; last_seen: string; is_new: boolean }
@@ -71,6 +81,35 @@ export interface NeedsYou { needs_you: boolean; advisories: { critical: number; 
 export const NEEDS_YOU_SEVERITIES = ["critical", "high"];
 
 export interface AuditRun { at: string; error: string | null; previous: string | null }
+
+export const FORM_FACTORS: readonly FormFactor[] = ["mobile", "desktop"];
+export const MAX_SITES_PER_PROJECT = 20;
+/** Runs kept per site; older ones are dropped as new ones arrive. */
+export const MAX_RUNS_PER_SITE = 200;
+/** A score this many points under the run before counts as a drop. */
+export const SCORE_DROP = 5;
+
+export type SiteScores = Record<SiteCategory, number | null>;
+export interface Site { id: string; project_id: string; url: string; label: string; form_factor: FormFactor; created_at: string; archived_at: string | null }
+export interface SiteRun { id: number; site_id: string; at: string; form_factor: FormFactor; scores: SiteScores; metrics: SiteMetrics; audits: SiteAudit[]; error: string | null; duration_ms: number | null }
+export interface SiteView extends Site {
+  latest: SiteRun | null;
+  /** The last run that produced scores before `latest`, for the change since. */
+  previous: SiteRun | null;
+  /** Categories that fell by SCORE_DROP or more since `previous`. */
+  drops: SiteCategory[];
+  running: boolean;
+}
+export interface SiteHealth {
+  sites: number;
+  /** Sites whose latest run produced scores. */
+  scored: number;
+  /** Lowest latest score per category across the project's sites; null if none scored. */
+  scores: SiteScores | null;
+  checked_at: string | null;
+  failed: number;
+  drops: number;
+}
 
 export interface KodoOptions {
   dbFile: string;
@@ -85,7 +124,7 @@ export interface ChangeEvent { entity: string; id: string; source: Source }
 type Row = Record<string, unknown>;
 
 const TABLES: Record<string, string> = {
-  project: "project", repo: "repo", epic: "epic", ticket: "ticket", todo: "todo", idea: "idea", column: "board_column",
+  project: "project", repo: "repo", epic: "epic", ticket: "ticket", todo: "todo", idea: "idea", column: "board_column", site: "site",
 };
 
 /**
@@ -113,6 +152,7 @@ export class Kodo {
         const found = await discoverProjects([root], { ...DEFAULT_CONFIG, scanDepth: 3 });
         return Promise.all(found.filter((p) => !p.workspaceRoot).map((p) => auditProject(p, DEFAULT_CONFIG)));
       },
+      lighthouse: (url, o) => runLighthouse(url, { formFactor: o.formFactor, chromePath: process.env.CHROME_PATH || undefined }),
       ...opts.collectors,
     };
     if (opts.allowedFolders) this.setSetting("allowed_folders", opts.allowedFolders);
@@ -836,6 +876,181 @@ export class Kodo {
       const rows = this.db.prepare(`SELECT * FROM advisory WHERE repo_id = ? ORDER BY ${order}`).all(repo.id) as unknown as Omit<Advisory, "is_new">[];
       return { repo, audit, advisories: rows.map((a) => ({ ...a, is_new: audit?.previous != null && a.first_seen === audit.at })) };
     });
+  }
+
+  // ---------- site health ----------
+
+  /** Sites being checked by this process, so the same one never runs twice at once. */
+  private readonly siteChecks = new Set<string>();
+  /** Lighthouse drives a whole Chrome: one run at a time keeps the machine usable. */
+  private siteQueue: Promise<unknown> = Promise.resolve();
+
+  site(id: string): Site {
+    const row = this.db.prepare("SELECT * FROM site WHERE id = ? AND archived_at IS NULL").get(String(id)) as Site | undefined;
+    if (!row) throw notFound("site", String(id));
+    return { ...row };
+  }
+
+  addSite(input: { project: string; url: string; label?: string; form_factor?: string }, source: Source): Site {
+    const p = this.project(text(input.project, "project", 200));
+    const checked = checkSiteUrl(text(input.url, "url", 2048));
+    if ("error" in checked) throw new KodoError("invalid", checked.error, { field: "url" });
+    const label = (optText(input.label, "label", 80) ?? "").trim();
+    const formFactor = input.form_factor === undefined ? "mobile" : oneOf(input.form_factor, FORM_FACTORS, "form_factor");
+    return tx(this.db, () => {
+      const active = this.db.prepare("SELECT * FROM site WHERE project_id = ? AND archived_at IS NULL").all(p.id) as unknown as Site[];
+      if (active.some((x) => x.url === checked.url && x.form_factor === formFactor)) {
+        throw new KodoError("conflict", `${checked.url} is already checked on ${formFactor} for ${p.name}.`, { field: "url" });
+      }
+      if (active.length >= MAX_SITES_PER_PROJECT) throw new KodoError("invalid", `A project can check at most ${MAX_SITES_PER_PROJECT} sites.`);
+      const id = randomUUID();
+      this.db.prepare("INSERT INTO site (id, project_id, url, label, form_factor, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, p.id, checked.url, label, formFactor, this.stamp());
+      this.record(source, "site", id, null, this.row("site", id));
+      return this.site(id);
+    });
+  }
+
+  /** Stop checking a site. Its runs stay, and undo brings it back. */
+  removeSite(id: string, confirm: boolean, source: Source): void {
+    if (confirm !== true) throw new KodoError("confirm_required", "Removing a site needs confirm: true.");
+    const site = this.site(id);
+    tx(this.db, () => {
+      const before = this.row("site", site.id);
+      this.db.prepare("UPDATE site SET archived_at = ? WHERE id = ?").run(this.stamp(), site.id);
+      this.record(source, "site", site.id, before, this.row("site", site.id));
+    });
+  }
+
+  private siteRun(row: Row | undefined): SiteRun | null {
+    if (!row) return null;
+    const json = <T>(v: unknown, fallback: T): T => {
+      try {
+        return v ? (JSON.parse(String(v)) as T) : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    return {
+      id: Number(row.id),
+      site_id: String(row.site_id),
+      at: String(row.at),
+      form_factor: row.form_factor as FormFactor,
+      scores: { performance: n(row.performance), accessibility: n(row.accessibility), "best-practices": n(row.best_practices), seo: n(row.seo) },
+      metrics: json<SiteMetrics>(row.metrics, {}),
+      audits: json<SiteAudit[]>(row.audits, []),
+      error: row.error === null || row.error === undefined ? null : String(row.error),
+      duration_ms: n(row.duration_ms),
+    };
+  }
+
+  siteRuns(id: string, limit = 30): SiteRun[] {
+    const site = this.site(id);
+    const rows = this.db.prepare("SELECT * FROM site_run WHERE site_id = ? ORDER BY id DESC LIMIT ?").all(site.id, Math.min(Math.max(1, Math.trunc(limit) || 30), MAX_RUNS_PER_SITE)) as Row[];
+    return rows.map((r) => this.siteRun(r) as SiteRun);
+  }
+
+  private siteView(site: Site): SiteView {
+    const latest = this.siteRun(this.db.prepare("SELECT * FROM site_run WHERE site_id = ? ORDER BY id DESC LIMIT 1").get(site.id) as Row | undefined);
+    const previous = latest
+      ? this.siteRun(this.db.prepare("SELECT * FROM site_run WHERE site_id = ? AND id < ? AND error IS NULL ORDER BY id DESC LIMIT 1").get(site.id, latest.id) as Row | undefined)
+      : null;
+    const drops = latest && previous && !latest.error
+      ? SITE_CATEGORIES.filter((c) => {
+          const now = latest.scores[c];
+          const then = previous.scores[c];
+          return now !== null && then !== null && then - now >= SCORE_DROP;
+        })
+      : [];
+    return { ...site, latest, previous, drops, running: this.siteChecks.has(site.id) };
+  }
+
+  sites(projectRef: string): SiteView[] {
+    const p = this.project(projectRef);
+    const rows = this.db.prepare("SELECT * FROM site WHERE project_id = ? AND archived_at IS NULL ORDER BY created_at, url").all(p.id) as unknown as Site[];
+    return rows.map((s) => this.siteView({ ...s }));
+  }
+
+  siteHealth(projectRef: string): SiteHealth {
+    const views = this.sites(projectRef);
+    const scored = views.filter((v) => v.latest && !v.latest.error);
+    const scores = scored.length
+      ? (Object.fromEntries(
+          SITE_CATEGORIES.map((c) => {
+            const values = scored.map((v) => v.latest?.scores[c]).filter((x): x is number => typeof x === "number");
+            return [c, values.length ? Math.min(...values) : null];
+          }),
+        ) as SiteScores)
+      : null;
+    const times = views.map((v) => v.latest?.at).filter((x): x is string => !!x).sort();
+    return {
+      sites: views.length,
+      scored: scored.length,
+      scores,
+      checked_at: times.at(-1) ?? null,
+      failed: views.filter((v) => v.latest?.error).length,
+      drops: views.reduce((n, v) => n + v.drops.length, 0),
+    };
+  }
+
+  /**
+   * Run Lighthouse against one site and keep the result. A run that could not
+   * load the page is stored with its error and no scores, so it never reads
+   * as a site that scored zero. Runs queue one behind another.
+   */
+  async runSiteCheck(id: string): Promise<SiteView> {
+    const site = this.site(id);
+    if (this.siteChecks.has(site.id)) throw new KodoError("conflict", `${site.url} is already being checked.`);
+    this.siteChecks.add(site.id);
+    this.events.emit("change", { entity: "site", id: site.id, source: "ui" } satisfies ChangeEvent);
+    const run = this.siteQueue.then(async () => {
+      let result: SiteCheckResult;
+      try {
+        result = await this.collect.lighthouse(site.url, { formFactor: site.form_factor });
+      } catch (err) {
+        result = { scores: { performance: null, accessibility: null, "best-practices": null, seo: null }, audits: [], metrics: {}, error: err instanceof Error ? err.message : String(err), formFactor: site.form_factor, durationMs: 0 };
+      }
+      if (!this.db.isOpen) return;
+      tx(this.db, () => {
+        this.db
+          .prepare("INSERT INTO site_run (site_id, at, form_factor, performance, accessibility, best_practices, seo, metrics, audits, error, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(
+            site.id,
+            this.stamp(),
+            site.form_factor,
+            result.error ? null : result.scores.performance,
+            result.error ? null : result.scores.accessibility,
+            result.error ? null : result.scores["best-practices"],
+            result.error ? null : result.scores.seo,
+            JSON.stringify(result.metrics ?? {}),
+            JSON.stringify(result.audits ?? []),
+            result.error ? sanitizeText(result.error).slice(0, 500) : null,
+            Math.round(result.durationMs ?? 0),
+          );
+        this.db
+          .prepare("DELETE FROM site_run WHERE site_id = ? AND id NOT IN (SELECT id FROM site_run WHERE site_id = ? ORDER BY id DESC LIMIT ?)")
+          .run(site.id, site.id, MAX_RUNS_PER_SITE);
+      });
+    });
+    this.siteQueue = run.catch(() => undefined);
+    try {
+      await run;
+    } finally {
+      this.siteChecks.delete(site.id);
+      if (this.db.isOpen) this.events.emit("change", { entity: "site", id: site.id, source: "ui" } satisfies ChangeEvent);
+    }
+    return this.siteView(this.site(site.id));
+  }
+
+  /** Every site whose last run is older than the latest weekly slot. */
+  sitesDue(isDue: (lastAt: string | null) => boolean): Site[] {
+    const rows = this.db
+      .prepare(
+        `SELECT s.*, (SELECT max(at) FROM site_run r WHERE r.site_id = s.id) AS last_at FROM site s JOIN project p ON p.id = s.project_id
+         WHERE s.archived_at IS NULL AND p.archived_at IS NULL ORDER BY s.created_at`,
+      )
+      .all() as Row[];
+    return rows.filter((r) => isDue(r.last_at ? String(r.last_at) : null)).map((r) => this.site(String(r.id)));
   }
 
   // ---------- internals ----------

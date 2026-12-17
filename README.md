@@ -1,8 +1,8 @@
 # Kodo
 
 A local-first project tracker that Claude can drive. Each project is one repo or a group of repos.
-Kodo shows its board, tickets and epics, git state, CI and dependency advisories, plus your
-todos and ideas. Kodo reads your repositories and never writes to them.
+Kodo shows its board, tickets and epics, git state, CI, dependency advisories and site health
+(Lighthouse scores for performance, accessibility, best practices and SEO), plus your todos and ideas. Kodo reads your repositories and never writes to them.
 
 ## Run it
 
@@ -24,6 +24,11 @@ pnpm desktop:build    # make an installer
 
 Then use **Add project**, pick a folder (Browse opens Finder), and Kodo finds the repos in it.
 
+**Site health:** open a project's **Site health** tab and add a URL (a local preview or the live site).
+Kodo runs Lighthouse on your computer in a headless Chrome, keeps every run's scores and flags drops.
+It needs Google Chrome (or `CHROME_PATH`); `pnpm start` has Lighthouse already, and the desktop app
+uses `lighthouse` from your PATH (`npm install -g lighthouse`).
+
 ## Connect Claude
 
 The MCP server opens the same database as the app, so anything Claude changes shows on the page right away,
@@ -39,7 +44,7 @@ marked as Claude's in **Activity**, where you can undo it.
   ```
 
 Then ask things like "what's blocked in Demo?", "move DEMO-2 to review", "add a todo to renew the domain",
-or "note an idea: graph view of blockers".
+or "note an idea: graph view of blockers", or "check the site health of Demo".
 
 Data lives in `~/Library/Application Support/Kodo` on macOS, `%APPDATA%\Kodo` on Windows and
 `~/.local/share/kodo` on Linux. Set `KODO_DATA_DIR` to put it somewhere else, using the same value for both the app and the MCP server.

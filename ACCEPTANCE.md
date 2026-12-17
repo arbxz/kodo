@@ -29,6 +29,13 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - When `gh` is missing or signed out, CI shall be `unknown`, never `none`. *(repo-core test, as depstorm)*
 - `run_audit` shall store advisories with severity and mark those not seen in the previous audit as new. *(core test with a fake audit collector)*
 
+## 4b. Site health
+- A project may check up to 20 sites, each an http or https URL with no user name or password, on mobile or desktop settings; any other URL shall fail with `invalid`, and the same URL and device twice with `conflict`. *(core + mcp test)*
+- `run_site_check` shall run Lighthouse on this machine (headless Chrome, error reporting off) and store the four category scores, the main metrics and the failing audits for every run. *(repo-core test with a fake CLI; `pnpm e2e:ui` runs the real one against Kodo's own page)*
+- A run that cannot load the page shall be stored with its error and no scores, and shall never read as a score of zero. *(core test, `pnpm e2e:ui`)*
+- A category that falls 5 points or more since the last scored run is a drop, shown in words on the site and counted on the project card. *(core + web test)*
+- Lighthouse runs one at a time; the same site cannot run twice at once (`conflict`). Sites run again on the weekly audit slot. *(core test)*
+
 ## 5. Privacy (hard rule)
 - The commit reader shall never request `%an %ae %cn %ce %GS %GK`. *(core test inspects the git args)*
 - Given commit messages containing emails, `@handles` and trailers (`Signed-off-by`, `Co-Authored-By`, `Reviewed-by`), no API response, MCP result, log line or cache file shall contain any of those names or emails. *(core test greps every output channel for the fixtures)*
@@ -52,7 +59,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - Dialogs and the ticket drawer are labelled modals: focus moves in, Tab stays inside, Escape closes, focus returns to what opened them. *(component test + `pnpm e2e:ui`)*
 - A skip link is the first Tab stop; opening a page names it in the tab title and moves focus to its heading. *(`pnpm e2e:ui`)*
 - Text contrast ≥ 4.5:1, control outlines ≥ 3:1 (oriie token ratios). *(axe)*
-- Severity and CI status shall always show a word, never colour alone. *(component test)*
+- Severity, CI status and Lighthouse scores shall always show a word or number, never colour alone. *(component test)*
 
 ## 8. Security
 - The core API shall bind 127.0.0.1 only and refuse requests without the launch token or with another Host. *(core test)*

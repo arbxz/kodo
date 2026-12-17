@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { KodoError, type Kodo, type Source } from "@kodo/core";
+import { KodoError, type Kodo, type SiteView, type Source } from "@kodo/core";
 import { req, str, type Args } from "./args.js";
 
 const SOURCE: Source = "claude";
@@ -50,6 +50,33 @@ function projectSummary(k: Kodo, id: string) {
     new_advisories: advisories.filter((a) => a.is_new).length,
     ...needs(k, id),
     last_audit: sec.map((s) => s.audit?.at ?? null).sort().at(0) ?? null,
+    site_health: k.siteHealth(id),
+  };
+}
+
+/** A site as a client reads it: scores, the change since the run before, what fails. */
+function siteSummary(v: SiteView) {
+  const change = v.latest && v.previous && !v.latest.error
+    ? Object.fromEntries(
+        Object.entries(v.latest.scores).flatMap(([c, now]) => {
+          const then = v.previous?.scores[c as keyof typeof v.previous.scores];
+          return typeof now === "number" && typeof then === "number" && now !== then ? [[c, now - then]] : [];
+        }),
+      )
+    : {};
+  return {
+    id: v.id,
+    url: v.url,
+    label: v.label,
+    form_factor: v.form_factor,
+    checked_at: v.latest?.at ?? null,
+    error: v.latest?.error ?? null,
+    scores: v.latest && !v.latest.error ? v.latest.scores : null,
+    change_since_previous: change,
+    dropped: v.drops,
+    metrics: v.latest?.metrics ?? {},
+    failing_audits: (v.latest?.audits ?? []).map((a) => ({ category: a.category, id: a.id, title: a.title, score: a.score, ...(a.displayValue ? { value: a.displayValue } : {}) })),
+    running: v.running,
   };
 }
 
@@ -177,6 +204,37 @@ export const HANDLERS: Record<string, Handler> = {
       runs.push({ repo: r.name, ...(await ctx.kodo.runAudit(r.id)) });
     }
     return { runs, security: HANDLERS.list_vulnerabilities({ project: p.id }, ctx) };
+  },
+
+  list_site_health(a, { kodo }) {
+    const p = kodo.project(req(a, "project"));
+    const sites = kodo.sites(p.id).map(siteSummary);
+    const site = str(a, "site");
+    if (!site) return { project: p.name, health: kodo.siteHealth(p.id), sites };
+    if (!sites.some((x) => x.id === site)) throw new KodoError("not_found", `${p.name} has no site ${site}.`);
+    const history = kodo.siteRuns(site, (a.history as number | undefined) ?? 10).map((r) => ({ at: r.at, scores: r.error ? null : r.scores, error: r.error }));
+    return { project: p.name, health: kodo.siteHealth(p.id), sites, history };
+  },
+  add_site(a, { kodo }) {
+    const site = kodo.addSite({ project: req(a, "project"), url: req(a, "url"), label: str(a, "label"), form_factor: str(a, "form_factor") }, SOURCE);
+    return { id: site.id, url: site.url, label: site.label, form_factor: site.form_factor, next: "run_site_check with this site to score it" };
+  },
+  remove_site(a, { kodo }) {
+    kodo.removeSite(req(a, "site"), a.confirm === true, SOURCE);
+    return { removed: req(a, "site") };
+  },
+  async run_site_check(a, ctx) {
+    const site = str(a, "site");
+    const project = str(a, "project");
+    if (!site && !project) throw new KodoError("invalid", "run_site_check needs a project or a site.");
+    const ids = site ? [ctx.kodo.site(site).id] : ctx.kodo.sites(ctx.kodo.project(project as string).id).map((x) => x.id);
+    if (!ids.length) throw new KodoError("not_found", "That project checks no sites yet. Add one with add_site.");
+    const out = [];
+    for (const id of ids) {
+      live(ctx);
+      out.push(siteSummary(await ctx.kodo.runSiteCheck(id)));
+    }
+    return out;
   },
 
   undo(a, { kodo }) {

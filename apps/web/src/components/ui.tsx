@@ -1,6 +1,6 @@
 import { Check, CircleDashed, Loader, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
-import type { CiRun } from "../api";
+import type { CiRun, SiteCategory } from "../api";
 
 export function Mark() {
   return <span className="mark" aria-hidden="true" />;
@@ -143,6 +143,40 @@ export function Scroller({ label, children }: { label: string; children: ReactNo
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     <div className="table-wrap" role="region" aria-label={label} tabIndex={0}>
       {children}
+    </div>
+  );
+}
+
+export const CATEGORY_NAMES: Record<SiteCategory, [string, string]> = {
+  performance: ["Performance", "Perf"],
+  accessibility: ["Accessibility", "A11y"],
+  "best-practices": ["Best practices", "Best pr."],
+  seo: ["SEO", "SEO"],
+};
+export const CATEGORIES = Object.keys(CATEGORY_NAMES) as SiteCategory[];
+
+/** Lighthouse's own bands: 90 and up is good, 50 to 89 needs work, under 50 is poor. */
+export function band(score: number | null): { word: string; cls: string } {
+  if (score === null) return { word: "Not scored", cls: "none" };
+  if (score >= 90) return { word: "Good", cls: "good" };
+  if (score >= 50) return { word: "Needs work", cls: "fair" };
+  return { word: "Poor", cls: "poor" };
+}
+
+/** A score as a number with its band in words, so colour is never the only signal. */
+export function Score({ category, score, change, dropped, compact = false }: { category: SiteCategory; score: number | null; change?: number; dropped?: boolean; compact?: boolean }) {
+  const [name, short] = CATEGORY_NAMES[category];
+  const b = band(score);
+  return (
+    <div className={`score ${b.cls}${compact ? " compact" : ""}`}>
+      <b>{score ?? "—"}</b>
+      <span className="label">{compact ? <abbr title={name}>{short}</abbr> : name}</span>
+      {!compact && <span className="band">{b.word}</span>}
+      {!compact && change !== undefined && change !== 0 && (
+        <span className={`delta${dropped ? " drop" : ""}`}>
+          {change > 0 ? `+${change}` : `−${Math.abs(change)}`} since last run{dropped ? ", dropped" : ""}
+        </span>
+      )}
     </div>
   );
 }

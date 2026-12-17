@@ -93,6 +93,33 @@ describe("loopback API", async () => {
     }
   });
 
+  it("adds a site, runs it and lists runs; project cards carry the health", async () => {
+    const { k: k3 } = kodo({
+      collectors: {
+        lighthouse: async () => ({ scores: { performance: 88, accessibility: 100, "best-practices": 96, seo: 91 }, audits: [], metrics: {}, formFactor: "mobile", durationMs: 5 }),
+      },
+    });
+    const api3 = await startApi(k3);
+    try {
+      const p = await k3.createProject({ name: "Site" }, "ui");
+      const bad = await raw(api3.port, { method: "POST", path: `/projects/${p.id}/sites`, token: api3.token, body: { url: "file:///etc/passwd" } });
+      assert.equal(bad.status, 400);
+      const added = await raw(api3.port, { method: "POST", path: `/projects/${p.id}/sites`, token: api3.token, body: { url: "http://localhost:5173", label: "Dev" } });
+      assert.equal(added.status, 200);
+      const run = await raw(api3.port, { method: "POST", path: `/sites/${added.json.id}/run`, token: api3.token });
+      assert.equal(run.json.latest.scores.performance, 88);
+      const runs = await raw(api3.port, { path: `/sites/${added.json.id}/runs`, token: api3.token });
+      assert.equal(runs.json.length, 1);
+      const projects = await raw(api3.port, { path: "/projects", token: api3.token });
+      assert.deepEqual(projects.json[0].health.scores, { performance: 88, accessibility: 100, "best-practices": 96, seo: 91 });
+      const removed = await raw(api3.port, { method: "POST", path: `/sites/${added.json.id}/remove`, token: api3.token, body: { confirm: true } });
+      assert.equal(removed.status < 300, true);
+      assert.equal((await raw(api3.port, { path: `/projects/${p.id}/sites`, token: api3.token })).json.length, 0);
+    } finally {
+      api3.close();
+    }
+  });
+
   it("streams change events", async () => {
     const got = await new Promise<string>((resolve, reject) => {
       const req = http.get({ host: "127.0.0.1", port: api.port, path: `/events?token=${api.token}`, headers: { host: `127.0.0.1:${api.port}` } }, (res) => {

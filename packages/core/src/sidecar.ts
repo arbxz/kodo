@@ -35,6 +35,10 @@ async function weeklyAudits(): Promise<void> {
         if (auditDue(last?.at ?? null, new Date(), schedule)) await kodo.runAudit(r.id);
       }
     }
+    // Site health runs on the same weekly slot.
+    for (const site of kodo.sitesDue((at) => auditDue(at, new Date(), schedule))) {
+      await kodo.runSiteCheck(site.id).catch(() => undefined);
+    }
   } catch (err) {
     process.stderr.write(`kodo: weekly audit stopped: ${err instanceof Error ? err.message : String(err)}\n`);
   } finally {

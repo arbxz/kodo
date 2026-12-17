@@ -44,7 +44,7 @@ export interface McpLaunch {
 export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null>; mcp?: McpLaunch } = {}): Route[] {
   return [
     route("GET", "/connect", () => ({ mcp: opts.mcp ?? null })),
-    route("GET", "/projects", () => k.listProjects().map((p) => ({ ...p, ...k.needsYou(p.id) }))),
+    route("GET", "/projects", () => k.listProjects().map((p) => ({ ...p, ...k.needsYou(p.id), health: k.siteHealth(p.id) }))),
     route("POST", "/projects", ({ body }) => k.createProject({ name: s(body.name), prefix: body.prefix as string | undefined, repoPaths: body.repoPaths as string[] | undefined }, SOURCE)),
     route("GET", "/projects/:id", ({ params }) => {
       const p = k.project(params.id);
@@ -59,6 +59,11 @@ export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null
     route("GET", "/projects/:id/security", ({ params }) => k.security(params.id)),
     route("GET", "/repos/:id/status", ({ params, query }) => k.repoStatus(params.id, { fetch: query.get("fetch") === "1", commits: 1 })),
     route("POST", "/repos/:id/audit", ({ params }) => k.runAudit(params.id)),
+    route("GET", "/projects/:id/sites", ({ params }) => k.sites(params.id)),
+    route("POST", "/projects/:id/sites", ({ params, body }) => k.addSite({ project: params.id, url: s(body.url), label: body.label as string | undefined, form_factor: body.form_factor as string | undefined }, SOURCE)),
+    route("POST", "/sites/:id/remove", ({ params, body }) => k.removeSite(params.id, body.confirm === true, SOURCE)),
+    route("POST", "/sites/:id/run", ({ params }) => k.runSiteCheck(params.id)),
+    route("GET", "/sites/:id/runs", ({ params, query }) => k.siteRuns(params.id, Number(query.get("limit") ?? 30))),
     route("POST", "/tickets", ({ body }) => k.createTicket(body as never, SOURCE)),
     route("GET", "/tickets/:id", ({ params }) => k.view(k.ticket(params.id))),
     route("PATCH", "/tickets/:id", ({ params, body }) => k.updateTicket(params.id, body as never, SOURCE)),

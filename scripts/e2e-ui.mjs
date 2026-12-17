@@ -52,8 +52,24 @@ for (const name of ["billing-service-with-a-long-name", "web"]) {
   for (const args of [["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "Initial commit"]]) execFileSync("git", args, { cwd: dir, env: gitEnv });
 }
 
+function chrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/opt/pw-browsers/chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  ];
+  const found = candidates.find((p) => p && fs.existsSync(p));
+  if (!found) throw new Error("No Chrome found. Set CHROME_PATH.");
+  return found;
+}
+
+// The core runs Lighthouse with the same Chrome.
 const core = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", sidecar], {
-  env: { ...process.env, KODO_PORT: "0", KODO_WEB_DIR: web, KODO_DATA_DIR: path.join(tmp, "data") },
+  env: { ...process.env, CHROME_PATH: chrome(), KODO_PORT: "0", KODO_WEB_DIR: web, KODO_DATA_DIR: path.join(tmp, "data") },
   stdio: ["ignore", "pipe", "inherit"],
 });
 // However this script ends, the core it started goes with it.
@@ -79,22 +95,16 @@ await api("POST", "/links", { from: "BILL-1", to: "BILL-2", kind: "blocks" });
 await api("POST", "/todos", { title: "Renew the domain", due: "2020-01-01" });
 await api("POST", "/ideas", { text: "Graph of what blocks what #ux" });
 
+// Site health: Lighthouse, for real, against Kodo's own page, and a site that isn't running.
+const self = await api("POST", `/projects/${project.id}/sites`, { url: `${url}/`, label: "Kodo itself" });
+await api("POST", `/projects/${project.id}/sites`, { url: "http://127.0.0.1:9/", label: "Down" });
+const scored = await api("POST", `/sites/${self.id}/run`);
+if (scored.latest && !scored.latest.error && Object.values(scored.latest.scores).every((v) => typeof v === "number")) {
+  ok(`Lighthouse scored Kodo's page: ${Object.entries(scored.latest.scores).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+} else fail(`Lighthouse did not score Kodo's page: ${scored.latest?.error ?? "no run"}`);
+
 // ---------- the browser ----------
 
-function chrome() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    "/opt/pw-browsers/chromium",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ];
-  const found = candidates.find((p) => p && fs.existsSync(p));
-  if (!found) throw new Error("No Chrome found. Set CHROME_PATH.");
-  return found;
-}
 
 const browser = await chromium.launch({ executablePath: chrome(), args: ["--no-sandbox"] });
 // axe is injected as an inline script, which the UI's CSP rightly refuses.
@@ -156,7 +166,10 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   else fail("skip link does not move focus to the content");
 
   await page.getByRole("button", { name: "Run checks" }).click();
-  await page.getByRole("button", { name: "Run checks" }).waitFor({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Run checks" }).waitFor({ timeout: 240_000 });
+  const slot = (await page.locator("article", { hasText: "Billing platform" }).locator(".slot").innerText()).replace(/\s+/g, " ");
+  if (/perf/i.test(slot) && /1 failed/i.test(slot) && !/lowest of/i.test(slot)) ok(`the card shows site health: "${slot}"`);
+  else fail(`the card's site health reads "${slot}"`);
   await axe(page, `${label} projects`);
   if (label === "desktop") {
     // Skip link, five sections, Run checks, Add project, one link per project.
@@ -193,6 +206,14 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   await page.getByRole("button", { name: "Billing platform" }).click();
   await page.getByRole("group", { name: "Backlog" }).waitFor();
   await axe(page, `${label} board`);
+  await page.getByRole("navigation", { name: "Project" }).getByRole("button", { name: /Site health/ }).click();
+  await page.getByRole("heading", { name: /Kodo itself/ }).waitFor();
+  if (await page.getByText(/Last run failed: The page did not load/).count()) ok("a site that is down says so, with no scores");
+  else fail("the down site does not explain its failed run");
+  if (await page.getByRole("table", { name: /Failing audits for Kodo itself/ }).count() || (await page.locator(".site").first().locator(".score").count()) === 4) ok("the site shows its four scores");
+  else fail("the site's scores are missing");
+  await page.getByText(/Run history/).first().click();
+  await axe(page, `${label} site health`);
   for (const tab of ["Code", "Security", "Epics", "Repos"]) {
     await page.getByRole("navigation", { name: "Project" }).getByRole("button", { name: new RegExp(tab) }).click();
     await page.waitForTimeout(400);

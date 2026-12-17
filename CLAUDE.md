@@ -22,7 +22,7 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 | Auth / billing | none: per-launch loopback token |
 
 ## Code map
-- `packages/repo-core/` — discovery, git status, CI via `gh`, audits, workspace cache (from depstorm)
+- `packages/repo-core/` — discovery, git status, CI via `gh`, audits, workspace cache (from depstorm); `lighthouse.ts` runs Lighthouse and keeps a summary
 - `packages/core/` — db, services, sanitizer, scheduler, HTTP API
 - `packages/mcp/` — MCP server, tool catalog, argument validation
 - `apps/web/` — React UI, served by the core (`pnpm start`)
@@ -53,6 +53,7 @@ WCAG 2.1 AA is the bar; `docs/a11y-audit.md` is the audit and `pnpm e2e:ui` hold
 ## Gotchas
 - repo-core tests create real temp git repos; they need `git` on PATH and isolate global git config (see `packages/repo-core/test/helpers`).
 - `gh` missing or signed out means CI is unknown, not "no runs".
+- A Lighthouse run that fails is stored with `error` and null scores, never as zeros. The CLI comes from repo-core's dependency, else `lighthouse` on PATH (the desktop bundle doesn't ship it). `pnpm e2e:ui` runs it for real, so it needs Chrome.
 - Two processes share one database (`dbFile()` in `packages/core/src/paths.ts`, `KODO_DATA_DIR` overrides): the desktop sidecar (`packages/core/src/sidecar.ts`, prints `{url, token}` on its first stdout line) and `kodo-mcp` (`packages/mcp/src/bin.ts`). The board learns of Claude's writes through `Kodo.watchExternal`, which polls `PRAGMA data_version` and turns new `activity` rows into change events. Don't replace it with an in-process emitter: the MCP server is never in the sidecar's process.
 - `kodo-mcp`'s stdout is the MCP protocol. Anything that logs must go to stderr; `logToStderr()` from repo-core does that for consola, and must run first.
 - `packages/mcp/src/catalog.ts` is the one tool list; `tools.test.ts` fails if a tool has no handler. Arguments go through `args.ts`, which refuses unknown fields.

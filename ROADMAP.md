@@ -9,7 +9,7 @@
 3. **v0.3 — MCP:** stdio server with the full tool catalog over the core; e2e core-promise script.
 4. **v0.4 — Desktop MVP** (shell built 2026-12-16; installers still to sign): Tauri shell, Projects grid, Board (keyboard drag), Code and Security tabs, Todos, Ideas, Add project, Settings.
 5. **v0.5 — depstorm on repo-core:** PR in arbxz/depstorm replacing its copies with the package.
-6. **v0.6 — Site health dashboard** (owner's direction, 2026-12-16): a dashboard-first home showing each project's SEO, accessibility and Lighthouse status next to tickets, CI and advisories. Runs Lighthouse (performance, accessibility, best practices, SEO) locally against a URL set per project (local preview or deployed), on demand and on the weekly schedule; stores scores per run so trends and drops show; MCP tools to read results and run checks. The audit code goes in repo-core beside the dependency audits. v0.4's Projects screen keeps room for these columns.
+6. **v0.6 — Site health dashboard** (built 2026-12-17; owner's direction, 2026-12-16): a dashboard-first home showing each project's SEO, accessibility and Lighthouse status next to tickets, CI and advisories. Runs Lighthouse (performance, accessibility, best practices, SEO) locally against a URL set per project (local preview or deployed), on demand and on the weekly schedule; stores scores per run so trends and drops show; MCP tools to read results and run checks. The audit code goes in repo-core beside the dependency audits. v0.4's Projects screen keeps room for these columns.
 
 ## Deferred (with reason)
 - Pipelines per branch, idea promotion, activity view with undo UI (release 2): MVP first.
@@ -18,4 +18,5 @@
 - Dark theme: oriie has none yet.
 
 ## Known limitations (documented, accepted)
+- Site health needs Chrome and the `lighthouse` package: present with `pnpm start`; the desktop app looks for `lighthouse` on PATH (`npm i -g lighthouse`), since bundling it would add ~20 MB.
 - GitHub-only CI. JS-only audits. Phone and tablet widths work (2026-12-16) but the app is designed for the desktop.
