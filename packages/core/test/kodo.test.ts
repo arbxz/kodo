@@ -371,6 +371,11 @@ describe("project order", () => {
     assert.deepEqual(names(), ["Charlie", "Alpha", "Delta", "Bravo"]);
     k.undo(k.listActivity(1)[0].id, "ui");
     assert.deepEqual(names(), ["Charlie", "Bravo", "Alpha", "Delta"]);
+    // Dragged into the pinned row: pinned and placed in one step, undone in one.
+    k.moveProject("delta", { before: "charlie", favorite: true }, "ui");
+    assert.deepEqual(names(), ["Delta", "Charlie", "Bravo", "Alpha"]);
+    k.undo(k.listActivity(1)[0].id, "ui");
+    assert.deepEqual(names(), ["Charlie", "Bravo", "Alpha", "Delta"]);
   });
 
   it("gives projects from before ordering a position, alphabetically", async () => {

@@ -63,7 +63,7 @@ export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null
       if (extra.length) throw new KodoError("unknown_field", `Unknown field: ${extra.join(", ")}. A project's favorite can be changed here.`);
       return k.setFavorite(params.id, body.favorite as boolean, SOURCE);
     }),
-    route("POST", "/projects/:id/move", ({ params, body }) => k.moveProject(params.id, { before: body.before as string | undefined, after: body.after as string | undefined }, SOURCE)),
+    route("POST", "/projects/:id/move", ({ params, body }) => k.moveProject(params.id, { before: body.before as string | undefined, after: body.after as string | undefined, favorite: body.favorite as boolean | undefined }, SOURCE)),
     route("POST", "/projects/:id/opened", ({ params }) => k.markOpened(params.id)),
     route("POST", "/projects/:id/archive", ({ params, body }) => k.archiveProject(params.id, body.confirm === true, SOURCE)),
     route("POST", "/projects/:id/repos", ({ params, body }) => k.addRepos(params.id, (body.paths as string[]) ?? [], SOURCE)),

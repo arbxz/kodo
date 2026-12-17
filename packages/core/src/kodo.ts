@@ -387,10 +387,13 @@ export class Kodo {
   /**
    * Put a project before or after another in its group on the dashboard
    * (pinned projects are ordered among themselves, the rest among
-   * themselves). With neither, it goes last in its group. Undoable.
+   * themselves). With neither, it goes last in its group. With `favorite`,
+   * it is pinned or unpinned in the same step, so one undo puts it back.
    */
-  moveProject(ref: string, to: { before?: string; after?: string }, source: Source): Project {
-    const p = this.project(ref);
+  moveProject(ref: string, to: { before?: string; after?: string; favorite?: boolean }, source: Source): Project {
+    const p0 = this.project(ref);
+    if (to.favorite !== undefined && typeof to.favorite !== "boolean") throw new KodoError("invalid", "favorite must be true or false.");
+    const p = to.favorite === undefined ? p0 : { ...p0, favorite: to.favorite ? 1 : 0 };
     const group = (this.db.prepare("SELECT id, position FROM project WHERE archived_at IS NULL AND favorite = ? AND id != ? ORDER BY position, lower(name)").all(p.favorite, p.id) as { id: string; position: string }[]);
     const find = (r: string) => {
       const other = this.project(r);
@@ -406,7 +409,7 @@ export class Kodo {
       const i = find(to.after);
       position = between(group[i].position, i + 1 < group.length ? group[i + 1].position : null);
     } else position = between(group.length ? group[group.length - 1].position : null, null);
-    this.update("project", p.id, { position }, source);
+    this.update("project", p.id, { position, ...(p.favorite !== p0.favorite ? { favorite: p.favorite } : {}) }, source);
     return this.project(p.id);
   }
 

@@ -88,8 +88,8 @@ export function Projects() {
 
   async function move(p: Row, body: { before?: string; after?: string; favorite?: boolean }, said: string) {
     try {
-      if (body.favorite !== undefined && Boolean(p.favorite) !== body.favorite) await api.patch(`/projects/${p.id}`, { favorite: body.favorite });
-      await api.post(`/projects/${p.id}/move`, { ...(body.before ? { before: body.before } : {}), ...(body.after ? { after: body.after } : {}) });
+      // One call, so pinning by dragging is one undo step.
+      await api.post(`/projects/${p.id}/move`, { ...body, ...(body.favorite !== undefined && Boolean(p.favorite) === body.favorite ? { favorite: undefined } : {}) });
       announce(said);
       reload();
     } catch (e) {
