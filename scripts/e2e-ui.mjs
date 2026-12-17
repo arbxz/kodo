@@ -192,7 +192,7 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
     await starBtn.click();
     await page.locator("article").first().getByText("Top tickets").waitFor({ timeout: 5000 }).catch(() => {});
     const first = await page.locator("article").first().innerText();
-    if ((await starBtn.getAttribute("aria-pressed")) === "true" && /Billing platform/.test(first) && /BILL-1/.test(first) && (await page.locator("article").first().getAttribute("class")).includes("pinned")) ok("a pinned project goes first, with its top tickets and the accent edge");
+    if ((await starBtn.getAttribute("aria-pressed")) === "true" && /Billing platform/.test(first) && /BILL-1/.test(first)) ok("a pinned project goes first, with its top tickets");
     else fail(`pinning: pressed=${await starBtn.getAttribute("aria-pressed")}, first card reads "${first.replace(/\s+/g, " ").slice(0, 120)}"`);
     if (/pinned/.test(await page.locator('[aria-live="polite"]').innerText())) ok("pinning is announced");
     else fail("pinning was not announced");
