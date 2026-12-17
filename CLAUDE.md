@@ -9,6 +9,7 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 - Commit data passes through `packages/core/src/sanitize.ts` before it leaves the core. Never ask git for author, committer or signer fields.
 - Git, CI, audit and Lighthouse logic lives in `packages/repo-core` (`@kodo/repo-core`, private). It started as a copy of depstorm's code (now arbxz/fujin), but Kodo and fujin are standalone: nothing is published or synced between them (owner, 2026-12-17). Fix bugs in repo-core only.
 - MCP tool list is `packages/mcp/src/catalog.ts`; every entry has a handler and a test.
+- A change an AI client should know about gets an entry in `packages/core/src/changelog.ts` (ids only grow); `whats_new` serves it.
 - UI uses oriie's tokens and rules (`DESIGN.md`, `docs/oriie-MASTER.md`).
 
 ## Stack

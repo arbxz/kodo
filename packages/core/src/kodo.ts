@@ -27,6 +27,7 @@ import { openDb, tx, type Db } from "./db.js";
 import { KodoError, notFound } from "./errors.js";
 import { between, spread } from "./position.js";
 import { readCommits, sanitizeText, type SafeCommit } from "./sanitize.js";
+import { CHANGELOG, LATEST_CHANGE, type KodoChange } from "./changelog.js";
 
 export type Source = "ui" | "claude";
 export type Priority = "low" | "med" | "high";
@@ -67,6 +68,22 @@ export interface RepoCheck {
 export interface ProjectCheck extends Omit<RepoCheck, "at"> {
   /** The oldest of its repos' checks, so the card never claims a fresher result than it has. */
   at: string;
+}
+
+/** What an AI client last saw, kept as the `mcp_last_seen` setting. */
+export interface LastSeen { at: string; change: number; /** The newest activity id then, so nothing in the same millisecond is missed. */ activity?: number }
+
+export interface WhatsNew {
+  /** When the client last looked; null on its first visit. */
+  since: string | null;
+  kodo: KodoChange[];
+  /** The user's own changes (from the app) since then, newest first, at most 30. */
+  user_changes: { at: string; what: string }[];
+  user_changes_total: number;
+  /** Critical and high advisories first seen since then (all current ones, on a first visit). */
+  new_advisories: { project: string; package: string; severity: string; title: string }[];
+  /** Suggested next steps, from the current state. Each names the tool to start with. */
+  suggestions: { why: string; tool: string; args?: Record<string, unknown> }[];
 }
 
 export interface TopTicket { id: string; key: string; title: string; priority: Priority; column: string; needs_you: boolean }
@@ -425,6 +442,108 @@ export class Kodo {
         set.run(last, u.id);
       }
     });
+  }
+
+  /**
+   * What changed since an AI client last asked: Kodo's own changelog, the
+   * user's edits in the app, new advisories, and suggested next steps from
+   * the current state. Unless `peek`, it then counts as seen.
+   */
+  whatsNew(opts: { peek?: boolean } = {}): WhatsNew {
+    const last = this.getSetting<LastSeen | null>("mcp_last_seen", null);
+    const since = last?.at ?? null;
+    // First visit: the last three entries are enough to know where Kodo is.
+    const kodo = last ? CHANGELOG.filter((c) => c.id > last.change) : CHANGELOG.slice(-3);
+    const rows = (last
+      ? this.db.prepare("SELECT * FROM activity WHERE source = 'ui' AND id > ? ORDER BY id DESC").all(last.activity ?? 0)
+      : this.db.prepare("SELECT * FROM activity WHERE source = 'ui' ORDER BY id DESC LIMIT 30").all()) as Row[];
+    const user_changes = rows.slice(0, 30).map((r) => ({ at: String(r.at), what: this.describeChange(r) }));
+    const projects = this.listProjects();
+    const new_advisories: WhatsNew["new_advisories"] = [];
+    for (const p of projects) {
+      for (const s of this.security(p.id)) {
+        for (const a of s.advisories) {
+          if (since && a.first_seen <= since) continue;
+          if (a.severity !== "critical" && a.severity !== "high") continue;
+          new_advisories.push({ project: p.name, package: a.package, severity: a.severity, title: sanitizeText(a.title) });
+        }
+      }
+    }
+    const result: WhatsNew = { since, kodo, user_changes, user_changes_total: rows.length, new_advisories: new_advisories.slice(0, 30), suggestions: this.suggestions(projects) };
+    if (!opts.peek) {
+      const top = this.db.prepare("SELECT max(id) AS m FROM activity").get() as { m: number | null };
+      this.setSetting("mcp_last_seen", { at: this.stamp(), change: LATEST_CHANGE, activity: Number(top.m ?? 0) } satisfies LastSeen);
+    }
+    return result;
+  }
+
+  /** How much is unseen, for the MCP server's greeting. */
+  unseenCount(): { kodo: number; user_changes: number } {
+    const last = this.getSetting<LastSeen | null>("mcp_last_seen", null);
+    if (!last) return { kodo: CHANGELOG.length, user_changes: 0 };
+    const n = this.db.prepare("SELECT count(*) AS n FROM activity WHERE source = 'ui' AND id > ?").get(last.activity ?? 0) as { n: number };
+    return { kodo: CHANGELOG.filter((c) => c.id > last.change).length, user_changes: Number(n.n) };
+  }
+
+  /** One line for an activity row, in the user's terms (ticket keys, names; no raw ids). */
+  private describeChange(r: Row): string {
+    const before = r.before ? (JSON.parse(String(r.before)) as Row) : null;
+    const after = r.after ? (JSON.parse(String(r.after)) as Row) : null;
+    const entity = String(r.entity);
+    const name = (row: Row | null): string => {
+      if (!row) return entity;
+      if (entity === "ticket" && row.project_id && row.number) {
+        const p = this.db.prepare("SELECT prefix FROM project WHERE id = ?").get(String(row.project_id)) as { prefix: string } | undefined;
+        return `${p?.prefix ?? "?"}-${row.number}${row.title ? ` "${sanitizeText(String(row.title)).slice(0, 80)}"` : ""}`;
+      }
+      const label = row.title ?? row.name ?? row.url ?? row.text;
+      return label ? `${entity} "${sanitizeText(String(label)).slice(0, 80)}"` : entity;
+    };
+    if (!before && after) return `created ${name(after)}`;
+    const current = (() => {
+      try {
+        return entity in TABLES ? this.row(entity, String(r.entity_id)) : after;
+      } catch {
+        return after;
+      }
+    })();
+    if (after && after.archived_at) return `archived ${name(current ?? after)}`;
+    const fields = Object.keys(after ?? {}).filter((f) => f !== "position" || Object.keys(after ?? {}).length === 1);
+    const shown = fields.map((f) => {
+      if (f === "column_id") {
+        const c = this.db.prepare("SELECT name FROM board_column WHERE id = ?").get(String(after?.[f])) as { name: string } | undefined;
+        return `moved to ${c?.name ?? "another column"}`;
+      }
+      if (f === "position") return "reordered";
+      if (f === "favorite") return after?.[f] ? "pinned" : "unpinned";
+      return `${f} changed`;
+    });
+    return `${name(current ?? after)}: ${shown.join(", ") || "changed"}${r.undone_at ? " (since undone)" : ""}`;
+  }
+
+  /** Next steps worth offering the user, from the current state. Never acted on by Kodo itself. */
+  private suggestions(projects: Project[]): WhatsNew["suggestions"] {
+    const out: WhatsNew["suggestions"] = [];
+    for (const p of projects) {
+      const n = this.needsYou(p.id);
+      if (n.advisories.critical + n.advisories.high > 0) {
+        out.push({ why: `${p.name} has ${n.advisories.critical} critical and ${n.advisories.high} high advisories: offer to look at the fixes.`, tool: "list_vulnerabilities", args: { project: p.name } });
+      }
+      const check = this.projectCheck(p.id);
+      if (check?.ciFailing) out.push({ why: `CI is failing in ${p.name} (last check ${check.at}).`, tool: "get_project", args: { project: p.name } });
+      if (check && check.behind > 0) out.push({ why: `${p.name} is ${check.behind} commit${check.behind === 1 ? "" : "s"} behind its remote: the user may want to pull before working.`, tool: "get_project", args: { project: p.name } });
+      const health = this.siteHealth(p.id);
+      if (health.drops > 0) out.push({ why: `${p.name}'s Lighthouse scores dropped since the run before.`, tool: "list_site_health", args: { project: p.name } });
+      if (health.failed > 0) out.push({ why: `${health.failed} of ${p.name}'s sites didn't load on the last Lighthouse run.`, tool: "list_site_health", args: { project: p.name } });
+      if (p.favorite) {
+        const top = this.topTickets(p.id, 1)[0];
+        if (top && top.priority === "high") out.push({ why: `${p.name} is pinned and its top ticket ${top.key} "${sanitizeText(top.title).slice(0, 80)}" is high priority, in ${top.column}.`, tool: "get_ticket", args: { ticket: top.key } });
+      }
+    }
+    const today = this.stamp().slice(0, 10);
+    const overdue = (this.db.prepare("SELECT count(*) AS n FROM todo t JOIN board_column c ON c.id = t.column_id WHERE t.archived_at IS NULL AND t.due IS NOT NULL AND t.due < ? AND c.position != (SELECT max(position) FROM board_column WHERE board = c.board)").get(today) as { n: number }).n;
+    if (overdue > 0) out.push({ why: `${overdue} todo${overdue === 1 ? " is" : "s are"} past due.`, tool: "list_todos" });
+    return out.slice(0, 15);
   }
 
   /** The project was opened. View state: no activity row, nothing to undo. */

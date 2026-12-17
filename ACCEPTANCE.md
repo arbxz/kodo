@@ -53,6 +53,8 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - `archive_*` tools shall require `confirm: true`. *(mcp test)*
 - No MCP tool shall run git commands other than read commands and `fetch`. *(mcp test with a spy on the git runner)*
 
+- `whats_new` shall return Kodo's changelog entries the client hasn't seen, the user's own edits in the app since its last call (Claude's own left out), new critical or high advisories, and suggested next steps naming a tool; it then counts as seen unless `peek`. The server's greeting says when something is new. *(core + mcp tests)*
+
 ## 7. Desktop UI
 - Every page, dialog and drawer shall pass axe's WCAG 2.0/2.1 A and AA rules at desktop (1440) and phone (390) widths. *(`pnpm e2e:ui`)*
 - Every interactive element shall be reachable by keyboard with a visible 2px vermilion focus ring. *(`pnpm e2e:ui` focus check)*

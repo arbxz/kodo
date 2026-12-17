@@ -94,6 +94,7 @@ export const HANDLERS: Record<string, Handler> = {
     const p = kodo.moveProject(req(a, "project"), { before: str(a, "before"), after: str(a, "after") }, SOURCE);
     return projectSummary(kodo, p.id);
   },
+  whats_new: (a, { kodo }) => kodo.whatsNew({ peek: a.peek === true }),
   list_projects: (a, { kodo }) => kodo.listProjects(a.include_archived === true).map((p) => projectSummary(kodo, p.id)),
 
   async get_project(a, { kodo }) {

@@ -432,3 +432,33 @@ describe("checks", () => {
     assert.equal(k.getSetting<{ changed: number }>(`check:${b.id}`, { changed: -1 }).changed, 1);
   });
 });
+
+describe("what's new for AI clients", () => {
+  it("gives the changelog, the user's edits since the last visit, and suggestions, then counts them seen", async () => {
+    let t = 0;
+    const { k } = kodo({ now: () => new Date(Date.UTC(2026, 11, 17, 18, t++)) });
+    await k.createProject({ name: "Shop" }, "ui");
+    k.setFavorite("shop", true, "ui");
+    const first = k.whatsNew();
+    assert.equal(first.since, null);
+    assert.ok(first.kodo.length > 0 && first.kodo.length <= 3, "a first visit gets the latest few entries");
+    assert.ok(first.user_changes.some((c) => c.what === 'created project "Shop"'));
+    // Nothing new: empty, and the greeting says so.
+    const again = k.whatsNew();
+    assert.deepEqual([again.kodo.length, again.user_changes.length], [0, 0]);
+    assert.deepEqual(k.unseenCount(), { kodo: 0, user_changes: 0 });
+    // The user works in the app; Claude's own edits are not news to Claude.
+    const tk = k.createTicket({ project: "shop", title: "Fix checkout", priority: "high" } as never, "ui");
+    k.moveTicket(tk.key, { column: "In progress" } as never, "ui");
+    k.addTodo({ title: "From Claude" }, "claude");
+    k.addTodo({ title: "Overdue thing", due: "2026-12-01" }, "ui");
+    assert.equal(k.unseenCount().user_changes, 3);
+    const peek = k.whatsNew({ peek: true });
+    assert.deepEqual(peek.user_changes.map((c) => c.what), ['created todo "Overdue thing"', 'SHOP-1 "Fix checkout": moved to In progress', 'created SHOP-1 "Fix checkout"']);
+    assert.ok(peek.suggestions.some((s) => s.tool === "get_ticket" && s.args?.ticket === "SHOP-1"), "pinned project's high top ticket");
+    assert.ok(peek.suggestions.some((s) => s.tool === "list_todos"), "overdue todo");
+    assert.equal(k.unseenCount().user_changes, 3, "peek doesn't mark seen");
+    k.whatsNew();
+    assert.equal(k.unseenCount().user_changes, 0);
+  });
+});

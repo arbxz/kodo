@@ -52,7 +52,10 @@ function tool(name: string, title: string, description: string, annotations: Too
 
 export const TOOLS: ToolDef[] = [
   // ----- reading -----
-  tool("list_projects", "List projects", "Every project with its repos, open ticket counts, blocked tickets, advisory counts and needs_you: true when a repo has a critical or high advisory or an open ticket is flagged needs_you (needs_you_because says which), favorites first with their top three open tickets by priority, when each was last opened and its last check (the daily one or Run checks). Start here.", READ, {
+  tool("whats_new", "What's new", "Call this first in a session. What changed since you last called it: new Kodo features and tools, the user's own edits in the app (tickets moved, todos added, projects pinned), new critical or high advisories, and suggested next steps from the current state, each with the tool to start with. Suggestions are for you to offer the user, not to act on unasked. It then counts as seen, unless peek is true.", READ, {
+    peek: { type: "boolean", description: "true to look without marking it seen." },
+  }),
+  tool("list_projects", "List projects", "Every project with its repos, open ticket counts, blocked tickets, advisory counts and needs_you: true when a repo has a critical or high advisory or an open ticket is flagged needs_you (needs_you_because says which), favorites first with their top three open tickets by priority, when each was last opened and its last check (the daily one or Run checks). Start here, after whats_new.", READ, {
     include_archived: { type: "boolean", description: "Include archived projects." },
   }),
   tool("set_favorite", "Star a project", "Star a project (favorite: true) so the dashboard lists it first with its top three tickets, or unstar it. Undo puts it back.", WRITE, {

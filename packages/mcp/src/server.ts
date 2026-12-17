@@ -7,7 +7,7 @@ import { HANDLERS } from "./handlers.js";
 
 export const INSTRUCTIONS = `Kodo is the user's local project tracker: projects (each one or more git repos), a kanban board per project with tickets, epics and blocking links, a personal todo board, an idea scratchpad, and dependency advisories per repo.
 
-Start with list_projects. Ticket keys look like KODO-12. Every change you make is logged as Claude's and shown on the user's board at once; undo reverts your latest one. Archive tools need confirm: true, so only archive when the user asked.
+Start with whats_new: it says what changed in Kodo and in the user's projects since your last visit, and suggests next steps to offer. Then list_projects. Ticket keys look like KODO-12. Every change you make is logged as Claude's and shown on the user's board at once; undo reverts your latest one. Archive tools need confirm: true, so only archive when the user asked.
 
 Kodo reads repositories and never writes to them: no commits, pushes, merges or installs. Commit lists never include authors.
 
@@ -39,8 +39,20 @@ export async function callTool(kodo: Kodo, name: string, rawArgs: unknown, signa
   }
 }
 
+/** The instructions, plus how much is new since the last visit, so a client knows to look. */
+export function greeting(kodo: Kodo): string {
+  try {
+    const n = kodo.unseenCount();
+    if (!n.kodo && !n.user_changes) return INSTRUCTIONS;
+    const parts = [n.kodo && `${n.kodo} Kodo update${n.kodo === 1 ? "" : "s"}`, n.user_changes && `${n.user_changes} change${n.user_changes === 1 ? "" : "s"} by the user`].filter(Boolean);
+    return `${INSTRUCTIONS}\n\nNew since your last visit: ${parts.join(" and ")}. Call whats_new before anything else.`;
+  } catch {
+    return INSTRUCTIONS;
+  }
+}
+
 export function createServer(kodo: Kodo): Server {
-  const server = new Server({ name: "kodo", title: "Kodo", version: VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+  const server = new Server({ name: "kodo", title: "Kodo", version: VERSION }, { capabilities: { tools: {} }, instructions: greeting(kodo) });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => callTool(kodo, request.params.name, request.params.arguments, extra.signal));
   return server;

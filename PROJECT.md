@@ -80,7 +80,7 @@ Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must b
 - `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`, `POST /repos/:id/check` (fetch, CI and audit, kept as the repo's last check)
 - `GET/POST /projects/:id/sites`, `POST /sites/:id/remove` (confirm), `POST /sites/:id/run`, `GET /sites/:id/runs`; `GET /projects` carries each project's site health
 - `GET /activity`, `POST /activity/:id/undo`, `GET /events` (SSE)
-- MCP tools mirror these (see ACCEPTANCE.md §MCP and the plan doc).
+- MCP tools mirror these (see ACCEPTANCE.md §MCP and the plan doc). `whats_new` is MCP-only: Kodo's changelog (`packages/core/src/changelog.ts`), the user's edits and new advisories since the client last called it (`mcp_last_seen` setting), and suggested next steps.
 
 ## 8. Auth, plans, quotas, billing
 None: single user, local. The per-launch API token is the only credential and lives in memory and in the Tauri process.

@@ -144,6 +144,17 @@ describe("the board through MCP", () => {
     assert.equal(moved.data.project_id, null);
   });
 
+  it("says what's new, and the greeting points to it", async () => {
+    const { call, k } = await demo();
+    const { greeting } = await import("../src/server.js");
+    assert.match(greeting(k), /Call whats_new before anything else/);
+    const news = await call("whats_new");
+    assert.ok(news.ok, news.text);
+    assert.ok(news.data.kodo.some((c: { tools?: string[] }) => c.tools?.includes("whats_new")));
+    assert.ok(!/Call whats_new before/.test(greeting(k)), "nothing new after a visit");
+    assert.equal((await call("whats_new", { peek: "yes" })).ok, false);
+  });
+
   it("reorders projects", async () => {
     const { call } = await demo();
     assert.ok((await call("add_project", { name: "Zeta" })).ok);
