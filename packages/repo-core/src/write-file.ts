@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Write a file owner-only, all at once. The dashboard and `depstorm mcp`
+ * Write a file owner-only, all at once. The dashboard and `fujin mcp`
  * read each other's files, so a reader must never see half a write, and two
  * writes in one process must not share a temporary name.
  */
@@ -22,7 +22,7 @@ export async function writeFileAtomic(file: string, data: string): Promise<void>
 const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 /**
- * depstorm, 2026-12-14: on Windows, renaming onto a file that another save
+ * fujin, 2026-12-14: on Windows, renaming onto a file that another save
  * is replacing or reading fails with EPERM for a moment ("survives two saves
  * at once" failed 13 runs in 15). Retry briefly, as graceful-fs does.
  */

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import consola from "consola";
-import type { DepstormConfig, ProjectInfo } from "../../src/types.js";
+import type { FujinConfig, ProjectInfo } from "../../src/types.js";
 import { DEFAULT_CONFIG } from "../../src/types.js";
 
 /** Keep test output readable — the modules under test log heavily */
@@ -17,7 +17,7 @@ const createdDirs: string[] = [];
  * Create an isolated temp directory. Always under the OS temp dir so a test
  * can never touch the working repository.
  */
-export function tempDir(prefix = "depstorm-test-"): string {
+export function tempDir(prefix = "fujin-test-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   createdDirs.push(dir);
   return dir;
@@ -89,8 +89,8 @@ export function createRepo(options: TestRepoOptions = {}): string {
   }
 
   git(dir, "init", "-q", ".");
-  git(dir, "config", "user.email", "test@depstorm.invalid");
-  git(dir, "config", "user.name", "depstorm tests");
+  git(dir, "config", "user.email", "test@fujin.invalid");
+  git(dir, "config", "user.name", "fujin tests");
   git(dir, "config", "commit.gpgsign", "false");
   git(dir, "config", "core.autocrlf", "false");
   git(dir, "add", "-A");
@@ -140,7 +140,7 @@ export function projectInfo(
   };
 }
 
-export function testConfig(overrides: Partial<DepstormConfig> = {}): DepstormConfig {
+export function testConfig(overrides: Partial<FujinConfig> = {}): FujinConfig {
   return { ...DEFAULT_CONFIG, ...overrides };
 }
 

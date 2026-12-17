@@ -6,7 +6,7 @@ import {
   isSeverity,
   timeoutMs,
   type AuditResult,
-  type DepstormConfig,
+  type FujinConfig,
   type IgnoreRule,
   type ProjectInfo,
   type Severity,
@@ -282,7 +282,7 @@ export interface AuditOptions {
    */
   ignore?: IgnoreRule[];
   /** Per-step time limits, so a slow registry is configurable not fatal */
-  timeouts?: DepstormConfig["timeouts"];
+  timeouts?: FujinConfig["timeouts"];
 }
 
 export async function runAudit(
@@ -403,7 +403,7 @@ export async function runAudit(
   }
 
   // A breaking fix is not something `audit fix` will apply, so it is counted
-  // separately instead of inflating the number of fixes depstorm can deliver.
+  // separately instead of inflating the number of fixes fujin can deliver.
   const fixableCount = vulnerabilities.filter(
     (v) => v.fixAvailable && !v.fixIsBreaking,
   ).length;

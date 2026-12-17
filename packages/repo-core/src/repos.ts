@@ -1,4 +1,4 @@
-// Moved from depstorm src/pipeline.ts (2026-12-16) for Kodo; behaviour unchanged.
+// Moved from depstorm (now fujin) src/pipeline.ts (2026-12-16) for Kodo; behaviour unchanged.
 import type { ProjectInfo } from "./types.js";
 
 

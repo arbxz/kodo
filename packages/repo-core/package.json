@@ -1,7 +1,7 @@
 {
   "name": "@arbxz/repo-core",
   "version": "0.1.0",
-  "description": "Project discovery, git status, CI lookup and dependency audits, shared by Kodo and depstorm",
+  "description": "Project discovery, git status, CI lookup and dependency audits, shared by Kodo and fujin",
   "type": "module",
   "license": "MIT",
   "engines": {

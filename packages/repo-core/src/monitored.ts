@@ -4,7 +4,7 @@ import path from "node:path";
 import { writeFileAtomic } from "./write-file.js";
 
 /**
- * Folders the user added to `depstorm ui` by hand, on top of the configured
+ * Folders the user added to `fujin ui` by hand, on top of the configured
  * roots. Kept apart from the results cache: this is a choice the user made,
  * not something to throw away with stale audits.
  */
@@ -15,7 +15,7 @@ export function defaultMonitoredPath(): string {
     (process.platform === "win32" && process.env.APPDATA
       ? process.env.APPDATA
       : path.join(os.homedir(), ".config"));
-  return path.join(base, "depstorm", "monitored.json");
+  return path.join(base, "fujin", "monitored.json");
 }
 
 /**

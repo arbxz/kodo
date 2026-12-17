@@ -1,4 +1,4 @@
-// Moved from depstorm src/research.ts (2026-12-16) for Kodo; behaviour unchanged.
+// Moved from depstorm (now fujin) src/research.ts (2026-12-16) for Kodo; behaviour unchanged.
 
 /** owner/repo from a GitHub remote or registry repository URL, or null. */
 export function parseGitHubRepo(url: string): { owner: string; repo: string } | null {

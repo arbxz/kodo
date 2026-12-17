@@ -7,7 +7,7 @@ dependency advisories, with an MCP server so Claude can manage them. A project i
 The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 - Kodo never writes to a repository. Git calls are read-only plus `fetch`; no commit, push, merge, checkout, stash or reset.
 - Commit data passes through `packages/core/src/sanitize.ts` before it leaves the core. Never ask git for author, committer or signer fields.
-- Git, CI and audit logic lives in `packages/repo-core` (moved from depstorm). Fix bugs there, and mirror the fix in depstorm until it depends on the package.
+- Git, CI and audit logic lives in `packages/repo-core` (moved from depstorm, now named fujin: arbxz/fujin). Fix bugs there, and mirror the fix in fujin until it depends on the package. repo-core is synced to fujin 2.1.1.
 - MCP tool list is `packages/mcp/src/catalog.ts`; every entry has a handler and a test.
 - UI uses oriie's tokens and rules (`DESIGN.md`, `docs/oriie-MASTER.md`).
 

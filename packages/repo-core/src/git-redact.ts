@@ -1,4 +1,4 @@
-// Moved from depstorm src/git.ts (2026-12-16) for Kodo; behaviour unchanged.
+// Moved from depstorm (now fujin) src/git.ts (2026-12-16) for Kodo; behaviour unchanged.
 
 /**
  * Git errors embed the command line, which for token-in-URL remotes means the

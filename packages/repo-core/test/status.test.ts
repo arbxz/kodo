@@ -166,7 +166,7 @@ describe("attentionLevel", () => {
     assert.equal(attentionLevel({ ...base, git: { ...base.git!, untracked: 4 } }), "ok");
   });
 
-  // bazart, 2026-12-04: one uncommitted file showed as a warning on all five
+  // A pnpm monorepo, 2026-12-04: one uncommitted file showed as a warning on all five
   // workspace members as well as the root.
   it("ignores a workspace member's git state, which its root reports", () => {
     const base = status({ audit: audit(), workspaceRoot: "/x/root" });
@@ -202,8 +202,8 @@ describe("collectGitStatus", () => {
     const remote = createRepo();
     const clone = tempDir();
     git(clone, "clone", "-q", remote, ".");
-    git(clone, "config", "user.email", "test@depstorm.invalid");
-    git(clone, "config", "user.name", "depstorm tests");
+    git(clone, "config", "user.email", "test@fujin.invalid");
+    git(clone, "config", "user.name", "fujin tests");
     git(clone, "config", "commit.gpgsign", "false");
     writeFile(clone, "a.txt", "local\n");
     commitAll(clone, "local");
@@ -230,8 +230,8 @@ describe("collectGitStatus", () => {
 
   it("reads the GitHub repository from origin", async () => {
     const dir = createRepo();
-    git(dir, "remote", "add", "origin", "git@github.com:arbxz/depstorm.git");
-    assert.equal((await collectGitStatus(dir)).repo, "arbxz/depstorm");
+    git(dir, "remote", "add", "origin", "git@github.com:arbxz/fujin.git");
+    assert.equal((await collectGitStatus(dir)).repo, "arbxz/fujin");
   });
 });
 

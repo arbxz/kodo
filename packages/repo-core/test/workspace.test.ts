@@ -21,9 +21,9 @@ const open = (dir: string, calls: string[] = []) =>
 const alpha = projectId(path.resolve("/p/alpha"));
 const beta = projectId(path.resolve("/p/beta"));
 
-// depstorm mcp, 2026-12-06: the dashboard and an assistant run as two
+// fujin mcp, 2026-12-06: the dashboard and an assistant run as two
 // processes over one cache and one monitored list.
-describe("two depstorm processes sharing a workspace", () => {
+describe("two fujin processes sharing a workspace", () => {
   it("shows an audit one ran in the other's list", async () => {
     const dir = tempDir();
     const ui = await open(dir);
@@ -105,7 +105,7 @@ describe("Workspace.find", () => {
 });
 
 describe("saving", () => {
-  // depstorm mcp, 2026-12-06: audit_all finishes audits in parallel, and each
+  // fujin mcp, 2026-12-06: audit_all finishes audits in parallel, and each
   // save wrote the same temporary file before renaming it.
   it("survives two saves at once in one process", async () => {
     const dir = tempDir();
@@ -113,5 +113,17 @@ describe("saving", () => {
     await Promise.all([ws.audit(alpha), ws.audit(beta), ws.refresh(alpha)]);
     const cache = await readCache(path.join(dir, "ui.json"));
     assert.ok(cache[path.resolve("/p/alpha")]?.audit && cache[path.resolve("/p/beta")]?.audit);
+  });
+});
+
+// Moved from fujin with the workspace (2026-12-17): the pipeline takes a copy.
+describe("projectInfo", () => {
+  it("returns a copy, so the pipeline's changes don't reach the dashboard", async () => {
+    const ws = await open(tempDir());
+    const info = ws.projectInfo(alpha);
+    assert.equal(info.path, path.resolve("/p/alpha"));
+    info.packageManager = "yarn";
+    assert.notEqual(ws.projectInfo(alpha).packageManager, "yarn");
+    assert.throws(() => ws.projectInfo("nope"), WorkspaceError);
   });
 });

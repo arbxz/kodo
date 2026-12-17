@@ -1,5 +1,5 @@
-// depstorm keeps this constant in cooldown.ts; repo-core has no cooldown logic.
-const DEFAULT_MIN_RELEASE_AGE_DAYS = 3;
+/** Days a version must have been published before fujin will pin it (its cooldown). */
+export const DEFAULT_MIN_RELEASE_AGE_DAYS = 3;
 export type PackageManager = "npm" | "pnpm" | "yarn";
 
 export type Severity = "info" | "low" | "moderate" | "high" | "critical";
@@ -127,7 +127,7 @@ export interface FixResult {
    */
   boundedOverrides?: string[];
   /**
-   * Override entries the fix wrote and depstorm dropped, because their only
+   * Override entries the fix wrote and fujin dropped, because their only
    * remedy moves the package to a newer major. Those advisories remain, and
    * the report lists them as needing a deliberate upgrade.
    */
@@ -186,7 +186,7 @@ export interface SonarResult {
   error?: string;
 }
 
-/** Outcome of popping the stash depstorm created back onto the working tree. */
+/** Outcome of popping the stash fujin created back onto the working tree. */
 export type RestoreStashResult =
   | { ok: true }
   | { ok: false; reason: "missing" }
@@ -210,7 +210,7 @@ export interface ProjectReport {
    */
   revertIncomplete?: string;
   /**
-   * Outcome of restoring the user's stashed work, when depstorm stashed any.
+   * Outcome of restoring the user's stashed work, when fujin stashed any.
    * A conflicted pop leaves conflict markers in the working tree, so this has
    * to reach the summary and the exit code rather than only the log.
    */
@@ -262,7 +262,7 @@ export interface UpgradeResearch {
   verdict: string;
 }
 
-export interface DepstormConfig {
+export interface FujinConfig {
   /** Root directories to scan for projects */
   roots: string[];
   /** Specific project paths (bypass discovery) */
@@ -385,14 +385,14 @@ export const DEFAULT_TIMEOUTS: Record<TimeoutStep, number> = {
 
 /** Resolve a step's timeout to milliseconds. */
 export function timeoutMs(
-  config: Pick<DepstormConfig, "timeouts">,
+  config: Pick<FujinConfig, "timeouts">,
   step: TimeoutStep,
 ): number {
   const seconds = config.timeouts?.[step] ?? DEFAULT_TIMEOUTS[step];
   return seconds * 1000;
 }
 
-export const DEFAULT_CONFIG: DepstormConfig = {
+export const DEFAULT_CONFIG: FujinConfig = {
   roots: ["."],
   severityThreshold: "high",
   autoFix: true,
@@ -414,10 +414,21 @@ export const DEFAULT_CONFIG: DepstormConfig = {
 };
 
 /**
- * Suffix for the copies depstorm keeps while a fix is in flight. Shared so the
- * cleanliness check can tell depstorm's own artifacts from the user's work.
+ * Suffix for the copies fujin keeps while a fix is in flight. Shared so the
+ * cleanliness check can tell fujin's own artifacts from the user's work.
  */
-export const BACKUP_SUFFIX = ".depstorm-backup";
+export const BACKUP_SUFFIX = ".fujin-backup";
+
+/** What the backups were called before the rename from depstorm */
+export const LEGACY_BACKUP_SUFFIX = ".depstorm-backup";
+
+/**
+ * A backup fujin made, under either name: a run of depstorm that was cut
+ * short can still have left its copies in a project.
+ */
+export function isBackupFile(file: string): boolean {
+  return file.endsWith(BACKUP_SUFFIX) || file.endsWith(LEGACY_BACKUP_SUFFIX);
+}
 
 export const SEVERITY_ORDER: Record<Severity, number> = {
   info: 0,

@@ -18,11 +18,11 @@ import {
   type Level,
   type ProjectStatus,
 } from "./status.js";
-import type { DepstormConfig, ProjectInfo } from "./types.js";
+import type { FujinConfig, ProjectInfo } from "./types.js";
 import { writeFileAtomic } from "./write-file.js";
 
 /**
- * The projects `depstorm ui` and `depstorm mcp` look at, with what is known
+ * The projects `fujin ui` and `fujin mcp` look at, with what is known
  * about each: git state, the last audit and the last CI run. Both front ends
  * use it, and both share the results cache and the monitored list on disk,
  * so an audit run from an assistant shows up on the dashboard and the other
@@ -38,7 +38,7 @@ export function defaultCachePath(
   const base =
     env.XDG_CACHE_HOME ||
     (platform === "win32" && env.LOCALAPPDATA ? env.LOCALAPPDATA : path.join(home, ".cache"));
-  return path.join(base, "depstorm", "ui.json");
+  return path.join(base, "fujin", "ui.json");
 }
 
 /** One project's entry in the results cache */
@@ -54,12 +54,12 @@ export interface Collectors {
   status: typeof collectProjectStatus;
   audit: typeof auditProject;
   ci: typeof collectCi;
-  discover: (folder: string, config: DepstormConfig) => Promise<ProjectInfo[]>;
+  discover: (folder: string, config: FujinConfig) => Promise<ProjectInfo[]>;
 }
 
 export interface WorkspaceOptions {
   projects: ProjectInfo[];
-  config: DepstormConfig;
+  config: FujinConfig;
   /** Where audit and CI results are kept between runs; null keeps them in memory */
   cachePath?: string | null;
   /** Folders added by hand; null keeps them in memory */
@@ -82,7 +82,7 @@ export class WorkspaceError extends Error {
 
 export class Workspace {
   monitored: string[] = [];
-  readonly config: DepstormConfig;
+  readonly config: FujinConfig;
   private readonly collect: Collectors;
   private readonly cachePath: string | null;
   private readonly monitoredPath: string | null;
@@ -131,7 +131,7 @@ export class Workspace {
   }
 
   /**
-   * Every project, after picking up what another depstorm process changed
+   * Every project, after picking up what another fujin process changed
    * on disk: folders added or removed, audits it ran.
    */
   async list(): Promise<Decorated[]> {
@@ -146,6 +146,17 @@ export class Workspace {
 
   has(id: string): boolean {
     return this.byId.has(id);
+  }
+
+  /**
+   * What the pipeline needs to run on one project, as a copy: the pipeline
+   * adopts a different package manager when a branch switch finds one, and
+   * that must not leak into what the dashboard shows.
+   */
+  projectInfo(id: string): ProjectInfo {
+    const project = this.byId.get(id);
+    if (!project) throw new WorkspaceError(404, "Unknown project");
+    return { ...project };
   }
 
   /**
@@ -341,7 +352,7 @@ export class Workspace {
   }
 
   /**
-   * Merge into the file rather than overwrite it: another depstorm process
+   * Merge into the file rather than overwrite it: another fujin process
    * may have saved results for projects this one never touched.
    */
   private async saveCache(): Promise<void> {

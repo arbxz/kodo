@@ -7,13 +7,13 @@ import { redactGitError } from "./git-redact.js";
 import { parseGitHubRepo } from "./github.js";
 import type {
   AuditResult,
-  DepstormConfig,
+  FujinConfig,
   ProjectInfo,
   Severity,
 } from "./types.js";
 
 /**
- * Read-only status of each project for `depstorm ui`: where its repository
+ * Read-only status of each project for `fujin ui`: where its repository
  * stands and what its last audit found. Nothing here edits a working tree,
  * switches a branch or installs anything; the only write is `git fetch`, which
  * updates remote-tracking refs so "ahead/behind" is current.
@@ -251,10 +251,10 @@ export async function collectProjectStatus(
   };
 }
 
-/** Audit one project with the same ignore rules and timeouts as `depstorm run`. */
+/** Audit one project with the same ignore rules and timeouts as `fujin run`. */
 export async function auditProject(
   project: ProjectInfo,
-  config: DepstormConfig,
+  config: FujinConfig,
 ): Promise<AuditResult> {
   if (project.workspaceRoot) {
     return {
