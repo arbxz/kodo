@@ -1,4 +1,4 @@
-// Public API of @arbxz/repo-core. Read-only towards repositories except `git fetch`.
+// Public API of @kodo/repo-core. Read-only towards repositories except `git fetch`.
 export * from "./types.js";
 export * from "./discover.js";
 export * from "./status.js";

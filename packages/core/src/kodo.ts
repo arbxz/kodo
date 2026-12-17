@@ -22,7 +22,7 @@ import {
   type SiteMetrics,
   type CiRun,
   type GitStatus,
-} from "@arbxz/repo-core";
+} from "@kodo/repo-core";
 import { openDb, tx, type Db } from "./db.js";
 import { KodoError, notFound } from "./errors.js";
 import { between, spread } from "./position.js";

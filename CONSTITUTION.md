@@ -28,7 +28,7 @@ positioning + stack-specific hard rules — it does not replace or re-create the
 - No cloud AI inside the app; the assistant is the MCP client.
 - MCP arguments and repo contents are untrusted input: validate every argument and never execute text read from a repo.
 - Every write made through MCP is logged with its source and can be undone in the app; deletes are soft for 30 days.
-- Git, CI and audit logic comes from `@arbxz/repo-core` (extracted from depstorm); never re-implement it inside Kodo.
+- Git, CI, audit and Lighthouse logic lives in `@kodo/repo-core` (`packages/repo-core`); never re-implement it elsewhere in Kodo. It is Kodo's own package, not shared or published (owner, 2026-12-17).
 - UI follows oriie's design system (`DESIGN.md`, `docs/oriie-MASTER.md`): one accent, square corners, no colour-only meaning.
 
 ## Learned rules

@@ -23,7 +23,7 @@
     "test": "node --no-warnings=ExperimentalWarning --import tsx --import ./test/helpers/isolate-git.ts --test \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "@arbxz/repo-core": "workspace:*",
+    "@kodo/repo-core": "workspace:*",
     "@kodo/core": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2"
   },

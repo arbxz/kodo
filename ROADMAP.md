@@ -8,10 +8,10 @@
 2. **v0.2 — Core domain:** SQLite schema and migrations, services for projects, repos, boards, tickets, links, todos, ideas, activity; sanitizer; loopback API with SSE.
 3. **v0.3 — MCP:** stdio server with the full tool catalog over the core; e2e core-promise script.
 4. **v0.4 — Desktop MVP** (shell built 2026-12-16; installers still to sign): Tauri shell, Projects grid, Board (keyboard drag), Code and Security tabs, Todos, Ideas, Add project, Settings.
-5. **v0.5 — depstorm on repo-core:** PR in arbxz/depstorm replacing its copies with the package.
-6. **v0.6 — Site health dashboard** (built 2026-12-17; owner's direction, 2026-12-16): a dashboard-first home showing each project's SEO, accessibility and Lighthouse status next to tickets, CI and advisories. Runs Lighthouse (performance, accessibility, best practices, SEO) locally against a URL set per project (local preview or deployed), on demand and on the weekly schedule; stores scores per run so trends and drops show; MCP tools to read results and run checks. The audit code goes in repo-core beside the dependency audits. v0.4's Projects screen keeps room for these columns.
+5. **v0.6 — Site health dashboard** (built 2026-12-17; owner's direction, 2026-12-16): a dashboard-first home showing each project's SEO, accessibility and Lighthouse status next to tickets, CI and advisories. Runs Lighthouse (performance, accessibility, best practices, SEO) locally against a URL set per project (local preview or deployed), on demand and on the weekly schedule; stores scores per run so trends and drops show; MCP tools to read results and run checks. The audit code goes in repo-core beside the dependency audits. v0.4's Projects screen keeps room for these columns.
 
 ## Deferred (with reason)
+- v0.5, fujin (formerly depstorm) on repo-core as an npm package: dropped 2026-12-17. The owner keeps Kodo and fujin standalone, because this code is a small feature in Kodo.
 - Pipelines per branch, idea promotion, activity view with undo UI (release 2): MVP first.
 - OSV audits for Python, Rust, Go; Markdown export; GitHub Issues sync (release 3): only if wanted.
 - macOS/Linux installers: Windows first, as oriie.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { logToStderr } from "@arbxz/repo-core";
+import { logToStderr } from "@kodo/repo-core";
 import { Kodo, dbFile } from "@kodo/core";
 import { createServer } from "./server.js";
 

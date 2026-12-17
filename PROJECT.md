@@ -10,9 +10,9 @@
 ## 2. Tech stack
 | Layer | Choice | Why |
 |---|---|---|
-| Language / runtime | TypeScript, Node 24 (engines `>=22.18`) | Same as depstorm; shared core |
+| Language / runtime | TypeScript, Node 24 (engines `>=22.18`) | Same as fujin (formerly depstorm), whose code repo-core started from |
 | Repo tooling | pnpm workspace | Same as owner's other repos |
-| Git / CI / audits | `@arbxz/repo-core` (from depstorm: simple-git, execa, `gh`) | Reuse, tested |
+| Git / CI / audits / Lighthouse | `@kodo/repo-core`, internal (simple-git, execa, `gh`, `lighthouse`) | Started from depstorm's tested code; Kodo's own from here on |
 | Storage | SQLite via built-in `node:sqlite`, one file | Relational data; no native module to build (changed from better-sqlite3, 2026-12-16) |
 | Core API | Node `http` on 127.0.0.1, random port, bearer token per launch; SSE for change events | No framework needed; loopback only |
 | MCP | `@modelcontextprotocol/sdk` 1.32.2 over stdio | Same version as depstorm and oriie |
@@ -24,13 +24,22 @@
 ## 3. Repository layout
 ```
 kodo/
-  packages/repo-core/   discovery, git status, CI lookup, audits, workspace cache (moved from depstorm)
+  packages/repo-core/   read-only repository layer: discovery, git status, CI lookup, audits, workspace cache, Lighthouse
   packages/core/        Kodo domain: db schema + migrations, services, sanitizer, scheduler, HTTP API
   packages/mcp/         stdio MCP server; tool catalog; calls packages/core in-process on the same db
   apps/desktop/         Tauri 2 + React UI; talks to the core over loopback HTTP + SSE
   research/             phase-1 dossier
   docs/                 oriie design master copy, MCP guide
 ```
+
+## 3b. repo-core and fujin
+`packages/repo-core` began (2026-12-16) as a copy of depstorm's discovery, git status, CI, audit and workspace code. depstorm is now **fujin** (arbxz/fujin), a separate dependency-maintenance tool.
+
+The owner decided on 2026-12-17 that the two stay **standalone**:
+- repo-core is private to Kodo (`"private": true`) and is never published.
+- fujin keeps its own copy of that code, and no fixes are mirrored between the repos.
+
+A publish-to-npm plan was drafted and dropped (closed PRs kodo#7 and fujin#4). The reason: inside Kodo this code is a small feature, and a shared package would cost more than it saves.
 
 ## 4. Core engine / logic
 - **Projects** group repos. Adding a folder runs repo-core discovery and proposes repos (all ticked); picking repos one by one lists every repo found under allowed folders.

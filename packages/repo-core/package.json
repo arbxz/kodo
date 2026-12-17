@@ -1,7 +1,8 @@
 {
-  "name": "@arbxz/repo-core",
+  "name": "@kodo/repo-core",
   "version": "0.1.0",
-  "description": "Project discovery, git status, CI lookup and dependency audits, shared by Kodo and depstorm",
+  "private": true,
+  "description": "Kodo's read-only repository layer: project discovery, git status, CI lookup, dependency audits and Lighthouse. Internal to Kodo; not published.",
   "type": "module",
   "license": "MIT",
   "engines": {

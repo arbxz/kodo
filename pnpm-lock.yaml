@@ -84,7 +84,7 @@ importers:
 
   packages/core:
     dependencies:
-      '@arbxz/repo-core':
+      '@kodo/repo-core':
         specifier: workspace:*
         version: link:../repo-core
       simple-git:
@@ -103,12 +103,12 @@ importers:
 
   packages/mcp:
     dependencies:
-      '@arbxz/repo-core':
-        specifier: workspace:*
-        version: link:../repo-core
       '@kodo/core':
         specifier: workspace:*
         version: link:../core
+      '@kodo/repo-core':
+        specifier: workspace:*
+        version: link:../repo-core
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import type { SiteCheckResult } from "@arbxz/repo-core";
+import type { SiteCheckResult } from "@kodo/repo-core";
 import { KodoError } from "../src/errors.js";
 import { MAX_SITES_PER_PROJECT } from "../src/kodo.js";
 import { cleanup, kodo } from "./helpers/fixtures.js";

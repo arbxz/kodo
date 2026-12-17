@@ -1,5 +1,5 @@
 import { simpleGit } from "simple-git";
-import { redactGitError } from "@arbxz/repo-core";
+import { redactGitError } from "@kodo/repo-core";
 
 /**
  * Hard rule (CONSTITUTION.md): no author, committer or signer identity from a
