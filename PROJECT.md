@@ -46,7 +46,7 @@ A publish-to-npm plan was drafted and dropped (closed PRs kodo#7 and fujin#4). T
 - **Boards**: one per project plus the `todos` board. Columns ordered; cards ordered by fractional index strings so a move writes one row.
 - **Dependencies**: `TicketLink(blocks)`; a ticket is blocked while any blocker is outside its board's last (Done) column. Cycles are rejected.
 - **Sanitizer**: git log runs with `--format=%h%x00%s%x00%b%x00%cI` only; `sanitizeText()` replaces emails with `[email]`, `@handles` with `@[user]`, and drops trailer lines (`Signed-off-by`, `Co-Authored-By`, `Reviewed-by`, `Acked-by`, `Tested-by`, `Reported-by`, `Suggested-by`, `Helped-by`, `Cc`). CI runs are mapped to a type without actor fields.
-- **Scheduler**: weekly audit (Monday 09:00 local, configurable); git refresh on focus and on `.git/HEAD`/refs changes; CI poll every 2 min while a run is in progress.
+- **Scheduler**: a daily check at 09:00 local (`check_schedule` setting), the same as the dashboard's Run checks: fetch, CI, dependency audit per repo, then Lighthouse per site, each kept so cards show the last result. A check missed while the machine slept runs once when Kodo is next up; git refresh on focus and on `.git/HEAD`/refs changes; CI poll every 2 min while a run is in progress.
 - **Activity log**: every write records `{entity, before, after, source: ui|claude}`; Undo replays `before`.
 
 ## 5. Lifecycle / main flow
@@ -55,29 +55,29 @@ Open Kodo → Projects grid (health per project) → open a project → Board / 
 ## 6. Data model
 | Table | Purpose |
 |---|---|
-| `project` | id, name, slug, key prefix, archived_at |
+| `project` | id, name, slug, key prefix, favorite, last_opened_at (view state, not undone), archived_at |
 | `repo` | id, path (realpath, unique), name, remote. One row per repo however many projects use it |
 | `project_repo` | project_id, repo_id, added_at. Many-to-many: a shared backend can be in several projects |
 | `board_column` | id, board (project id or `todos`), name, position, wip_limit |
 | `epic` | id, project_id, title, summary, status, position |
 | `ticket` | id, project_id, number, title, body, column_id, epic_id, priority, repo_id, package (one monorepo package, needs repo_id), branch, needs_you (set by hand), position, created_at, closed_at, archived_at |
 | `ticket_link` | from_id, to_id, kind (`blocks`, `relates`); unique pair |
-| `todo` | id, title, notes, column_id, due, project_id?, position, archived_at |
+| `todo` | id, title, notes, column_id, due, project_id?, priority (low/med/high), position, archived_at |
 | `idea` | id, text, tags (json), project_id?, promoted_to?, created_at, archived_at |
 | `advisory` | repo_id, package, severity, url, fix, first_seen, ignored_reason |
 | `activity` | id, at, source, entity, entity_id, before (json), after (json) |
 | `site` | id, project_id, url, label, form_factor (mobile/desktop), created_at, archived_at |
 | `site_run` | id, site_id, at, form_factor, performance, accessibility, best_practices, seo (0-100, null when not scored), metrics (json), audits (json, failing only), error, duration_ms. 200 kept per site |
-| `setting` | key, value (allowed folders, audit schedule, you_flag) |
+| `setting` | key, value (allowed folders, check schedule, you_flag; `audit:<repo>` and `check:<repo>` keep each repo's last audit and check) |
 All access through prepared statements; no string-built SQL.
 
 ## 7. Routes & API
 Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must be `127.0.0.1:<port>`.
-- `GET /projects`, `POST /projects`, `GET/PATCH/DELETE /projects/:id`
+- `GET /projects` (favourites first; each with needs-you, site health, its last check, and for favourites its top three open tickets), `POST /projects`, `GET/PATCH/DELETE /projects/:id` (PATCH takes `favorite`), `POST /projects/:id/opened`
 - `POST /projects/:id/repos`, `DELETE /projects/:id/repos/:repo` (unlink; the repo goes when no project uses it), `POST /discover` (folder → candidate repos)
 - `GET /boards/:board`, `POST /tickets`, `PATCH /tickets/:id`, `POST /tickets/:id/move`, `POST/DELETE /links`
 - `POST /epics`, `PATCH /epics/:id`, `POST /todos`, `PATCH /todos/:id`, `POST /ideas`, `PATCH /ideas/:id`
-- `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`
+- `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`, `POST /repos/:id/check` (fetch, CI and audit, kept as the repo's last check)
 - `GET/POST /projects/:id/sites`, `POST /sites/:id/remove` (confirm), `POST /sites/:id/run`, `GET /sites/:id/runs`; `GET /projects` carries each project's site health
 - `GET /activity`, `POST /activity/:id/undo`, `GET /events` (SSE)
 - MCP tools mirror these (see ACCEPTANCE.md §MCP and the plan doc).

@@ -157,6 +157,13 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX site_run_by_site ON site_run (site_id, id);
   `,
+  // 4: favourite projects and when each was last opened (view state, not
+  // undone), and a priority on todos like the one tickets have.
+  `
+  ALTER TABLE project ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE project ADD COLUMN last_opened_at TEXT;
+  ALTER TABLE todo ADD COLUMN priority TEXT NOT NULL DEFAULT 'med';
+  `,
 ];
 
 export function openDb(file: string): Db {

@@ -35,7 +35,7 @@ export const DEFAULT_COLUMNS = ["Backlog", "Ready", "In progress", "Review", "Do
 export const TODO_COLUMNS = ["To do", "Doing", "Done"];
 export const TODOS_BOARD = "todos";
 
-export interface Project { id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null }
+export interface Project { id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null; favorite: number; last_opened_at: string | null }
 export interface Repo { id: string; path: string; name: string; remote: string | null; created_at: string }
 export interface Column { id: string; board: string; name: string; position: string; wip_limit: number | null }
 export interface Epic { id: string; project_id: string; title: string; summary: string; status: string; position: string; created_at: string; archived_at: string | null }
@@ -49,9 +49,27 @@ export interface Ticket {
   position: string; created_at: string; closed_at: string | null; archived_at: string | null;
 }
 export interface TicketView extends Ticket { key: string; blocked_by: string[]; blocks: string[]; relates: string[] }
-export interface Todo { id: string; title: string; notes: string; column_id: string; due: string | null; project_id: string | null; position: string; created_at: string; archived_at: string | null }
+export interface Todo { id: string; title: string; notes: string; column_id: string; due: string | null; project_id: string | null; priority: Priority; position: string; created_at: string; archived_at: string | null }
 export interface Idea { id: string; text: string; tags: string[]; project_id: string | null; promoted_to: string | null; created_at: string; archived_at: string | null }
 export interface Activity { id: number; at: string; source: Source; entity: string; entity_id: string; before: unknown; after: unknown; undone_at: string | null }
+
+/** What one repo's check found: git against its remote, CI, and whether the reads worked. */
+export interface RepoCheck {
+  at: string;
+  behind: number;
+  ahead: number;
+  changed: number;
+  ciFailing: boolean;
+  errors: number;
+}
+
+/** The last check of a project's repos, summed; null until every repo has been checked once. */
+export interface ProjectCheck extends Omit<RepoCheck, "at"> {
+  /** The oldest of its repos' checks, so the card never claims a fresher result than it has. */
+  at: string;
+}
+
+export interface TopTicket { id: string; key: string; title: string; priority: Priority; column: string; needs_you: boolean }
 
 export interface RepoStatus {
   repo: Repo;
@@ -344,7 +362,8 @@ export class Kodo {
   // ---------- projects and repos ----------
 
   listProjects(includeArchived = false): Project[] {
-    const sql = includeArchived ? "SELECT * FROM project ORDER BY name" : "SELECT * FROM project WHERE archived_at IS NULL ORDER BY name";
+    const order = "ORDER BY favorite DESC, lower(name)";
+    const sql = includeArchived ? `SELECT * FROM project ${order}` : `SELECT * FROM project WHERE archived_at IS NULL ${order}`;
     return this.db.prepare(sql).all() as unknown as Project[];
   }
 
@@ -353,6 +372,39 @@ export class Kodo {
     const p = this.db.prepare("SELECT * FROM project WHERE id = ? OR slug = ? OR lower(name) = lower(?)").get(ref, ref, ref) as unknown as Project | undefined;
     if (!p) throw notFound("project", ref);
     return p;
+  }
+
+  /** Star or unstar a project. Undoable, like any other edit. */
+  setFavorite(ref: string, favorite: boolean, source: Source): Project {
+    if (typeof favorite !== "boolean") throw new KodoError("invalid", "favorite must be true or false.");
+    const p = this.project(ref);
+    this.update("project", p.id, { favorite: favorite ? 1 : 0 }, source);
+    return this.project(p.id);
+  }
+
+  /** The project was opened. View state: no activity row, nothing to undo. */
+  markOpened(ref: string): Project {
+    const p = this.project(ref);
+    this.db.prepare("UPDATE project SET last_opened_at = ? WHERE id = ?").run(this.stamp(), p.id);
+    return this.project(p.id);
+  }
+
+  /**
+   * The project's most pressing open tickets: not done, not archived; high
+   * before med before low, then flagged "needs you" first, then oldest number.
+   */
+  topTickets(ref: string, limit = 3): TopTicket[] {
+    const p = this.project(ref);
+    const done = this.lastColumn(p.id).id;
+    const rows = this.db
+      .prepare(
+        `SELECT t.*, c.name AS column_name FROM ticket t JOIN board_column c ON c.id = t.column_id
+         WHERE t.project_id = ? AND t.archived_at IS NULL AND t.column_id != ?
+         ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'med' THEN 1 ELSE 2 END, t.needs_you DESC, t.number
+         LIMIT ?`,
+      )
+      .all(p.id, done, Math.max(1, Math.min(20, Math.trunc(limit) || 3))) as unknown as (Ticket & { column_name: string })[];
+    return rows.map((t) => ({ id: t.id, key: this.ticketKey(t), title: t.title, priority: t.priority, column: t.column_name, needs_you: t.needs_you === 1 }));
   }
 
   repos(projectId: string): Repo[] {
@@ -710,22 +762,38 @@ export class Kodo {
     return t;
   }
 
-  addTodo(input: { title: string; notes?: string; due?: string; project?: string; column?: string }, source: Source): Todo {
+  addTodo(input: { title: string; notes?: string; due?: string; project?: string; column?: string; priority?: string }, source: Source): Todo {
     const col = input.column ? this.resolveColumn(TODOS_BOARD, input.column) : this.columns(TODOS_BOARD)[0];
     const id = randomUUID();
     tx(this.db, () => {
       const last = this.db.prepare("SELECT max(position) AS m FROM todo WHERE column_id = ?").get(col.id) as { m: string | null };
       this.db
-        .prepare("INSERT INTO todo (id, title, notes, column_id, due, project_id, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, text(input.title, "title", 200), optText(input.notes, "notes", 5000) ?? "", col.id, input.due ? isoDate(input.due) : null, input.project ? this.project(input.project).id : null, between(last.m, null), this.stamp());
+        .prepare("INSERT INTO todo (id, title, notes, column_id, due, project_id, priority, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(
+          id,
+          text(input.title, "title", 200),
+          optText(input.notes, "notes", 5000) ?? "",
+          col.id,
+          input.due ? isoDate(input.due) : null,
+          input.project ? this.project(input.project).id : null,
+          input.priority === undefined ? "med" : oneOf(input.priority, PRIORITIES, "priority"),
+          between(last.m, null),
+          this.stamp(),
+        );
       this.record(source, "todo", id, null, this.row("todo", id));
     });
     return this.todo(id);
   }
 
-  updateTodo(id: string, patch: { title?: string; notes?: string; due?: string | null; column?: string; before?: string; after?: string }, source: Source): Todo {
+  updateTodo(
+    id: string,
+    patch: { title?: string; notes?: string; due?: string | null; column?: string; before?: string; after?: string; priority?: string; project?: string | null },
+    source: Source,
+  ): Todo {
     const t = this.todo(id);
     const next: Row = {};
+    if (patch.priority !== undefined) next.priority = oneOf(patch.priority, PRIORITIES, "priority");
+    if (patch.project !== undefined) next.project_id = patch.project === null ? null : this.project(patch.project).id;
     if (patch.title !== undefined) next.title = text(patch.title, "title", 200);
     if (patch.notes !== undefined) next.notes = optText(patch.notes, "notes", 5000) ?? "";
     if (patch.due !== undefined) next.due = patch.due === null ? null : isoDate(patch.due);
@@ -807,6 +875,57 @@ export class Kodo {
     }
     const commits = await this.collect.commits(repo.path, opts.commits ?? 10).catch(() => []);
     return { repo, git, ci, commits };
+  }
+
+  /**
+   * Fetch, read CI and audit one repo, and keep what was found as
+   * `check:<repoId>`, so the dashboard can show the last check after a
+   * restart. Run by "Run checks" and by the daily schedule.
+   */
+  async checkRepo(repoId: string): Promise<RepoCheck> {
+    const repo = this.repo(repoId);
+    const out: RepoCheck = { at: this.stamp(), behind: 0, ahead: 0, changed: 0, ciFailing: false, errors: 0 };
+    const [status, audit] = await Promise.allSettled([this.repoStatus(repo.id, { fetch: true, commits: 1 }), this.runAudit(repo.id)]);
+    if (status.status === "fulfilled") {
+      const { git, ci } = status.value;
+      // A repo with no remote has nothing to fetch, so its fetch error isn't news.
+      if (!git || (git.error && repo.remote)) out.errors++;
+      if (git) Object.assign(out, { behind: git.behind, ahead: git.ahead, changed: git.changed + git.untracked });
+      out.ciFailing = !!ci && ci !== "unknown" && ci.conclusion === "failure";
+    } else out.errors++;
+    // An audit that ran but errored (no lockfile, say) shows on the Security tab, not here.
+    if (audit.status === "rejected") out.errors++;
+    if (!this.db.isOpen) return out;
+    this.setSetting(`check:${repo.id}`, out);
+    this.events.emit("change", { entity: "check", id: repo.id, source: "ui" } satisfies ChangeEvent);
+    return out;
+  }
+
+  /** The stored checks of a project's repos, summed. Null until each repo has one. */
+  projectCheck(projectRef: string): ProjectCheck | null {
+    const p = this.project(projectRef);
+    const repos = this.repos(p.id);
+    if (!repos.length) return null;
+    const checks = repos.map((r) => this.getSetting<RepoCheck | null>(`check:${r.id}`, null));
+    if (checks.some((c) => !c)) return null;
+    const all = checks as RepoCheck[];
+    const sum = (f: (c: RepoCheck) => number) => all.reduce((n, c) => n + f(c), 0);
+    return {
+      at: all.map((c) => c.at).sort()[0],
+      behind: sum((c) => c.behind),
+      ahead: sum((c) => c.ahead),
+      changed: sum((c) => c.changed),
+      ciFailing: all.some((c) => c.ciFailing),
+      errors: sum((c) => c.errors),
+    };
+  }
+
+  /** Repos (in any open project) whose last check is due, each once. */
+  reposDue(isDue: (lastAt: string | null) => boolean): Repo[] {
+    const repos = this.db
+      .prepare("SELECT DISTINCT r.* FROM repo r JOIN project_repo pr ON pr.repo_id = r.id JOIN project p ON p.id = pr.project_id WHERE p.archived_at IS NULL ORDER BY r.name")
+      .all() as unknown as Repo[];
+    return repos.filter((r) => isDue(this.getSetting<RepoCheck | null>(`check:${r.id}`, null)?.at ?? null));
   }
 
   async projectCode(projectRef: string, opts: { fetch?: boolean } = {}): Promise<RepoStatus[]> {
@@ -1042,7 +1161,7 @@ export class Kodo {
     return this.siteView(this.site(site.id));
   }
 
-  /** Every site whose last run is older than the latest weekly slot. */
+  /** Every site whose last run is due by the schedule's test. */
   sitesDue(isDue: (lastAt: string | null) => boolean): Site[] {
     const rows = this.db
       .prepare(

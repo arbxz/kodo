@@ -51,6 +51,10 @@ function projectSummary(k: Kodo, id: string) {
     ...needs(k, id),
     last_audit: sec.map((s) => s.audit?.at ?? null).sort().at(0) ?? null,
     site_health: k.siteHealth(id),
+    favorite: board.project.favorite === 1,
+    last_opened_at: board.project.last_opened_at,
+    last_check: k.projectCheck(id),
+    ...(board.project.favorite === 1 ? { top_tickets: k.topTickets(id, 3) } : {}),
   };
 }
 
@@ -82,6 +86,10 @@ function siteSummary(v: SiteView) {
 
 /** One handler per catalog entry; tools.test.ts checks the two lists match. */
 export const HANDLERS: Record<string, Handler> = {
+  set_favorite(a, { kodo }) {
+    const p = kodo.setFavorite(req(a, "project"), a.favorite === true, SOURCE);
+    return projectSummary(kodo, p.id);
+  },
   list_projects: (a, { kodo }) => kodo.listProjects(a.include_archived === true).map((p) => projectSummary(kodo, p.id)),
 
   async get_project(a, { kodo }) {
@@ -169,7 +177,7 @@ export const HANDLERS: Record<string, Handler> = {
   create_epic: (a, { kodo }) => kodo.createEpic({ project: req(a, "project"), title: req(a, "title"), summary: str(a, "summary") }, SOURCE),
   update_epic: (a, { kodo }) => kodo.updateEpic(req(a, "epic"), { title: str(a, "title"), summary: str(a, "summary"), status: str(a, "status") }, SOURCE),
 
-  add_todo: (a, { kodo }) => kodo.addTodo({ title: req(a, "title"), notes: str(a, "notes"), due: str(a, "due"), project: str(a, "project"), column: str(a, "column") }, SOURCE),
+  add_todo: (a, { kodo }) => kodo.addTodo({ title: req(a, "title"), notes: str(a, "notes"), due: str(a, "due"), project: str(a, "project"), column: str(a, "column"), priority: str(a, "priority") }, SOURCE),
   update_todo(a, { kodo }) {
     const { todo, ...patch } = a;
     return kodo.updateTodo(todo as string, patch as Parameters<Kodo["updateTodo"]>[1], SOURCE);

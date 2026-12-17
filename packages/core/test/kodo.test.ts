@@ -320,3 +320,75 @@ describe("package scope and needs you", () => {
     assert.equal(code(() => k.updateTicket(t.key, { needs_you: "yes" as never }, "ui")), "invalid");
   });
 });
+
+describe("dashboard: favourites, last opened, top tickets", () => {
+  it("lists favourites first, undoes a star, and keeps opening out of the activity log", async () => {
+    let t = 0;
+    const { k } = kodo({ now: () => new Date(Date.UTC(2026, 11, 17, 9, t++)) });
+    await k.createProject({ name: "Alpha" }, "ui");
+    const zulu = await k.createProject({ name: "Zulu" }, "ui");
+    assert.deepEqual(k.listProjects().map((p) => p.name), ["Alpha", "Zulu"]);
+    k.setFavorite("zulu", true, "ui");
+    assert.deepEqual(k.listProjects().map((p) => [p.name, p.favorite]), [["Zulu", 1], ["Alpha", 0]]);
+    assert.equal(code(() => k.setFavorite("zulu", "yes" as never, "ui")), "invalid");
+    k.undo(k.listActivity(1)[0].id, "ui");
+    assert.equal(k.project("zulu").favorite, 0);
+    const before = k.listActivity(50).length;
+    const opened = k.markOpened(zulu.id);
+    assert.match(opened.last_opened_at ?? "", /^2026-12-17T09:\d\d:00.000Z$/);
+    assert.equal(k.listActivity(50).length, before);
+  });
+
+  it("picks the top open tickets by priority, then needs-you, then number, and skips done ones", async () => {
+    const { k } = kodo();
+    await k.createProject({ name: "Top" }, "ui");
+    const add = (title: string, priority: string, needs_you = false) => k.createTicket({ project: "top", title, priority, needs_you } as never, "ui");
+    add("low one", "low");
+    const done = add("done high", "high");
+    add("med a", "med");
+    add("high plain", "high");
+    add("med flagged", "med", true);
+    k.moveTicket(done.key, { column: "Done" } as never, "ui");
+    assert.deepEqual(k.topTickets("top").map((x) => x.title), ["high plain", "med flagged", "med a"]);
+    assert.deepEqual(k.topTickets("top", 1)[0], { id: k.topTickets("top")[0].id, key: "TOP-4", title: "high plain", priority: "high", column: "Backlog", needs_you: false });
+  });
+});
+
+describe("todo priority and project", () => {
+  it("defaults to med, validates, and moves between projects", async () => {
+    const { k } = kodo();
+    const p = await k.createProject({ name: "Home" }, "ui");
+    const t = k.addTodo({ title: "Call the bank", priority: "high", project: "home" }, "ui");
+    assert.equal(t.priority, "high");
+    assert.equal(t.project_id, p.id);
+    assert.equal(k.addTodo({ title: "Plain" }, "ui").priority, "med");
+    assert.equal(code(() => k.addTodo({ title: "x", priority: "urgent" }, "ui")), "invalid");
+    const moved = k.updateTodo(t.id, { priority: "low", project: null }, "claude");
+    assert.equal(moved.priority, "low");
+    assert.equal(moved.project_id, null);
+  });
+});
+
+describe("checks", () => {
+  it("keeps each repo's check, sums them per project, and says which repos are due", async () => {
+    let t = 0;
+    const { k, root } = kodo({
+      now: () => new Date(Date.UTC(2026, 11, 17, 9, t++)),
+      collectors: { audit: async () => [], ci: async () => ({ conclusion: "failure" }) as never },
+    });
+    const p = await k.createProject({ name: "Checked", repoPaths: [makeRepo(root, "one"), makeRepo(root, "two")] }, "ui");
+    const [a, b] = k.repos(p.id);
+    assert.equal(k.projectCheck(p.id), null);
+    assert.equal(k.reposDue(() => true).length, 2);
+    const first = await k.checkRepo(a.id);
+    assert.equal(first.errors, 0);
+    assert.equal(k.projectCheck(p.id), null, "not until every repo has been checked");
+    assert.deepEqual(k.reposDue((at) => at === null).map((r) => r.id), [b.id]);
+    fs.writeFileSync(path.join(b.path, "new.txt"), "x");
+    await k.checkRepo(b.id);
+    const sum = k.projectCheck(p.id);
+    assert.equal(sum?.changed, 1);
+    assert.equal(sum?.at, first.at, "the oldest check");
+    assert.equal(k.getSetting<{ changed: number }>(`check:${b.id}`, { changed: -1 }).changed, 1);
+  });
+});

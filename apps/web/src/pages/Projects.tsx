@@ -1,8 +1,8 @@
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, Star } from "lucide-react";
 import { useState } from "react";
-import { api, type Project, type RepoStatus, type SiteHealth } from "../api";
+import { api, type Project, type SiteHealth, type TopTicket } from "../api";
 import { AddProject } from "../components/AddProject";
-import { CATEGORIES, ErrorLine, Mark, Score } from "../components/ui";
+import { ago, CATEGORIES, ErrorLine, Mark, Score } from "../components/ui";
 import { useData, useStore } from "../store";
 
 interface Row extends Project {
@@ -25,23 +25,8 @@ const OK: RepoCheck = { behind: 0, ahead: 0, changed: 0, ciFailing: false, error
 /** Repos checked at once: each runs git fetch, gh and a package audit. */
 const PARALLEL = 3;
 
-async function checkRepo(id: string): Promise<RepoCheck> {
-  const [status, audit] = await Promise.allSettled([
-    api.get<RepoStatus>(`/repos/${id}/status?fetch=1`),
-    api.post<{ error: string | null }>(`/repos/${id}/audit`, {}),
-  ]);
-  const r = { ...OK };
-  if (status.status === "fulfilled") {
-    const { repo, git, ci } = status.value;
-    // A repo with no remote has nothing to fetch, so its fetch error isn't news.
-    if (!git || (git.error && repo.remote)) r.errors++;
-    if (git) Object.assign(r, { behind: git.behind, ahead: git.ahead, changed: git.changed + git.untracked });
-    r.ciFailing = !!ci && ci !== "unknown" && ci.conclusion === "failure";
-  } else r.errors++;
-  // An audit that ran but errored (no lockfile, say) is shown on the Security tab, not here.
-  if (audit.status === "rejected") r.errors++;
-  return r;
-}
+/** The core fetches, reads CI and audits, and keeps the result for the card (the daily check does the same). */
+const checkRepo = (id: string) => api.post<RepoCheck>(`/repos/${id}/check`, {});
 
 /** One line for a card once its repos are checked. */
 export function summary(checks: RepoCheck[]): string {
@@ -63,7 +48,7 @@ export function Projects() {
   const [adding, setAdding] = useState(false);
   const [checks, setChecks] = useState<Record<string, RepoCheck | "running">>({});
   const [checking, setChecking] = useState(false);
-  const { data, error } = useData(async () => {
+  const { data, error, reload } = useData(async () => {
     const list = await api.get<Project[]>("/projects");
     const rows = await Promise.all(
       list.map(async (p) => {
@@ -75,8 +60,20 @@ export function Projects() {
         return { ...p, repos: full.repos.length, repoIds: full.repos.map((r) => r.id), open: open.length, blocked: open.filter((t) => t.is_blocked).length };
       }),
     );
-    return rows.sort((a, b) => Number(b.needs_you) - Number(a.needs_you) || a.name.localeCompare(b.name));
+    // Favourites first, then "needs you", then by name.
+    return rows.sort((a, b) => b.favorite - a.favorite || Number(b.needs_you) - Number(a.needs_you) || a.name.localeCompare(b.name));
   }, []);
+
+  async function star(p: Row) {
+    const on = !p.favorite;
+    try {
+      await api.patch(`/projects/${p.id}`, { favorite: on });
+      announce(on ? `${p.name} starred: it's listed first, with its top tickets.` : `${p.name} unstarred.`);
+      reload();
+    } catch (e) {
+      announce(`Couldn't change the star: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
 
   async function checkAll(rows: Row[]) {
     const ids = [...new Set(rows.flatMap((r) => r.repoIds))];
@@ -99,12 +96,15 @@ export function Projects() {
       for (const site of list) await api.post(`/sites/${site.id}/run`).catch(() => undefined);
     }
     setChecking(false);
+    reload();
     announce(`Checks finished for ${ids.length} repo${ids.length === 1 ? "" : "s"}${sites ? ` and ${sites} site${sites === 1 ? "" : "s"}` : ""}.`);
   }
 
   function cardCheck(p: Row): { text: string; running: boolean } | null {
     const mine = p.repoIds.map((id) => checks[id]).filter((c) => c !== undefined);
-    if (!mine.length || !p.repoIds.length) return null;
+    if (!p.repoIds.length) return null;
+    // Nothing run in this visit: show the last stored check (the daily one, or an earlier Run checks).
+    if (!mine.length) return p.check ? { text: `${summary([p.check])} · checked ${ago(p.check.at)}`, running: false } : null;
     const done = mine.filter((c): c is RepoCheck => c !== "running");
     if (done.length < p.repoIds.length) return { text: `Checking ${done.length}/${p.repoIds.length} repo${p.repoIds.length === 1 ? "" : "s"}`, running: true };
     return { text: summary(done), running: false };
@@ -116,7 +116,7 @@ export function Projects() {
         <h1>Projects</h1>
         <div className="row">
           {data && data.some((p) => p.repoIds.length) && (
-            <button onClick={() => checkAll(data)} disabled={checking} title="Fetch, read CI and audit dependencies in every repo, then run Lighthouse on every site">
+            <button onClick={() => checkAll(data)} disabled={checking} title="Fetch, read CI and audit dependencies in every repo, then run Lighthouse on every site. Kodo also runs these every day at 09:00.">
               <RefreshCw size={14} aria-hidden="true" className={checking ? "spin" : undefined} /> {checking ? "Checking…" : "Run checks"}
             </button>
           )}
@@ -146,10 +146,21 @@ export function Projects() {
                     <span className="clamp">{p.name}</span>
                   </button>
                 </h2>
-                {p.needs_you && <span className="tag needs">Needs you</span>}
+                <span className="row" style={{ gap: 6, flex: "none" }}>
+                  {p.needs_you && <span className="tag needs">Needs you</span>}
+                  <button
+                    className={`icon ghost star${p.favorite ? " on" : ""}`}
+                    aria-pressed={p.favorite === 1}
+                    aria-label={`Favourite ${p.name}`}
+                    title={p.favorite ? "Starred: listed first, with its top tickets" : "Star: list it first, with its top tickets"}
+                    onClick={() => void star(p)}
+                  >
+                    <Star size={16} aria-hidden="true" fill={p.favorite ? "currentColor" : "none"} />
+                  </button>
+                </span>
               </div>
               <span className="label">
-                {p.prefix} · {p.repos} repo{p.repos === 1 ? "" : "s"}
+                {p.prefix} · {p.repos} repo{p.repos === 1 ? "" : "s"} · {p.last_opened_at ? `opened ${ago(p.last_opened_at)}` : "never opened"}
               </span>
               <div className="stats">
                 <span className="stat">
@@ -186,12 +197,32 @@ export function Projects() {
                   ) : null;
                 })()}
               </div>
+              {p.favorite ? <TopTickets tickets={p.top ?? []} /> : <span className="top-empty" aria-hidden="true" />}
               <HealthSlot health={p.health} />
             </article>
           ))}
         </div>
       )}
       {adding && <AddProject onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+/** A favourite's three most pressing open tickets. */
+export function TopTickets({ tickets }: { tickets: TopTicket[] }) {
+  if (!tickets.length) return <span className="top label">No open tickets</span>;
+  return (
+    <div className="top">
+      <span className="label">Top tickets</span>
+      <ol>
+        {tickets.map((t) => (
+          <li key={t.id}>
+            <span className="key">{t.key}</span>
+            <span className="clamp title">{t.title}</span>
+            <span className={`tag${t.priority === "high" ? " high" : ""}`}>{t.priority === "med" ? "Med" : t.priority === "high" ? "High" : "Low"}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

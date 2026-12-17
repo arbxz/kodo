@@ -5,4 +5,4 @@ export { sanitizeText, parseCommits, readCommits, commitLogArgs, COMMIT_FORMAT, 
 export { openDb, tx, type Db } from "./db.js";
 export { startApi, routes, type ApiServer } from "./api.js";
 export { dataDir, dbFile } from "./paths.js";
-export { auditDue, lastSlot, DEFAULT_AUDIT_SCHEDULE, type AuditSchedule } from "./schedule.js";
+export { auditDue, checkDue, lastDailySlot, lastSlot, DEFAULT_AUDIT_SCHEDULE, DEFAULT_CHECK_SCHEDULE, type AuditSchedule, type CheckSchedule } from "./schedule.js";

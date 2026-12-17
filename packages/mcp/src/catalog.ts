@@ -52,9 +52,13 @@ function tool(name: string, title: string, description: string, annotations: Too
 
 export const TOOLS: ToolDef[] = [
   // ----- reading -----
-  tool("list_projects", "List projects", "Every project with its repos, open ticket counts, blocked tickets, advisory counts and needs_you: true when a repo has a critical or high advisory or an open ticket is flagged needs_you (needs_you_because says which). Start here.", READ, {
+  tool("list_projects", "List projects", "Every project with its repos, open ticket counts, blocked tickets, advisory counts and needs_you: true when a repo has a critical or high advisory or an open ticket is flagged needs_you (needs_you_because says which), favorites first with their top three open tickets by priority, when each was last opened and its last check (the daily one or Run checks). Start here.", READ, {
     include_archived: { type: "boolean", description: "Include archived projects." },
   }),
+  tool("set_favorite", "Star a project", "Star a project (favorite: true) so the dashboard lists it first with its top three tickets, or unstar it. Undo puts it back.", WRITE, {
+    project,
+    favorite: { type: "boolean", description: "true to star, false to unstar." },
+  }, ["project", "favorite"]),
   tool("get_project", "Get a project", "One project: its repos with branch, ahead/behind, changed files and the latest CI run, plus epics and ticket counts per column. Reads local git only, unless fetch is true.", NETWORK, {
     project,
     fetch: { type: "boolean", description: "Run git fetch on each repo first (network). Default false." },
@@ -148,6 +152,7 @@ export const TOOLS: ToolDef[] = [
     due: { type: "string", maxLength: 10, description: "Due date, YYYY-MM-DD." },
     project: { ...project, description: "Tie it to this project." },
     column: { ...column, description: "To do (default), Doing or Done." },
+    priority: { ...priority, description: "low, med (default) or high." },
   }, ["title"]),
   tool("update_todo", "Update a todo", "Change a todo or move it between To do, Doing and Done.", WRITE, {
     todo: { type: "string", maxLength: 80, description: "Todo id." },
@@ -155,6 +160,8 @@ export const TOOLS: ToolDef[] = [
     notes: { type: "string", maxLength: 5000, description: "Details." },
     due: { type: "string", maxLength: 10, nullable: true, description: "YYYY-MM-DD, or null." },
     column: { ...column, description: "To do, Doing or Done." },
+    priority: { ...priority, description: "low, med or high." },
+    project: { ...project, nullable: true, description: "Tie it to this project, or null to untie it." },
   }, ["todo"]),
   tool("archive_todo", "Archive a todo", "Hide a todo. Needs confirm: true.", ARCHIVE, {
     todo: { type: "string", maxLength: 80, description: "Todo id." },

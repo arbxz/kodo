@@ -47,6 +47,11 @@ export interface Project {
   id: string; name: string; slug: string; prefix: string; created_at: string; archived_at: string | null;
   needs_you: boolean; advisories: { critical: number; high: number }; tickets: string[];
   health?: SiteHealth;
+  favorite: number; last_opened_at: string | null;
+  /** The last check of its repos (daily, or Run checks); null until each repo has one. */
+  check?: ProjectCheck | null;
+  /** Favourites only: the three most pressing open tickets. */
+  top?: TopTicket[];
 }
 export interface Repo { id: string; path: string; name: string; remote: string | null; projects?: { id: string; name: string }[] }
 export interface Epic { id: string; title: string; summary: string; status: string }
@@ -66,7 +71,10 @@ export interface CiRun { workflow: string; status: string; conclusion: string | 
 export interface RepoStatus { repo: Repo; git: GitStatus | null; ci: CiRun | null | "unknown"; commits: { sha: string; subject: string; date: string }[] }
 export interface Advisory { repo_id: string; package: string; severity: string; title: string; url: string | null; fix: string | null; first_seen: string; is_new: boolean }
 export interface SecurityRow { repo: Repo; audit: { at: string; error: string | null } | null; advisories: Advisory[] }
-export interface Todo { id: string; title: string; notes: string; column_id: string; due: string | null; project_id: string | null }
+export interface Todo { id: string; title: string; notes: string; column_id: string; due: string | null; project_id: string | null; priority: Priority }
+export interface RepoCheck { at: string; behind: number; ahead: number; changed: number; ciFailing: boolean; errors: number }
+export type ProjectCheck = RepoCheck;
+export interface TopTicket { id: string; key: string; title: string; priority: Priority; column: string; needs_you: boolean }
 export interface Idea { id: string; text: string; tags: string[]; project_id: string | null; created_at: string }
 export interface Activity { id: number; at: string; source: "ui" | "claude"; entity: string; entity_id: string; before: unknown; after: unknown; undone_at: string | null }
 export interface Found { path: string; name: string; members: string[]; inProjects: string[] }

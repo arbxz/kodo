@@ -133,6 +133,27 @@ describe("the board through MCP", () => {
     assert.equal((await call("list_ideas", { tag: "ux" })).data.length, 1);
     assert.deepEqual((await call("search", { query: "domain" })).data.map((r: { kind: string }) => r.kind), ["todo"]);
   });
+
+  it("gives todos a priority and moves them between projects", async () => {
+    const { call } = await demo();
+    const t = await call("add_todo", { title: "Pay invoice", priority: "high", project: "Demo" });
+    assert.equal(t.data.priority, "high");
+    assert.equal((await call("add_todo", { title: "x", priority: "urgent" })).ok, false);
+    const moved = await call("update_todo", { todo: t.data.id, priority: "low", project: null });
+    assert.equal(moved.data.priority, "low");
+    assert.equal(moved.data.project_id, null);
+  });
+
+  it("stars a project, which lists it first with its top tickets", async () => {
+    const { call } = await demo();
+    await call("create_ticket", { project: "Demo", title: "Ship it", priority: "high" });
+    const starred = await call("set_favorite", { project: "Demo", favorite: true });
+    assert.equal(starred.data.favorite, true);
+    assert.deepEqual(starred.data.top_tickets.map((x: { title: string }) => x.title), ["Ship it"]);
+    const list = await call("list_projects");
+    assert.equal(list.data[0].name, "Demo");
+    assert.equal((await call("set_favorite", { project: "Demo" })).ok, false);
+  });
 });
 
 describe("projects and code", () => {

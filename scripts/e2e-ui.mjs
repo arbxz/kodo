@@ -170,6 +170,24 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   const slot = (await page.locator("article", { hasText: "Billing platform" }).locator(".slot").innerText()).replace(/\s+/g, " ");
   if (/perf/i.test(slot) && /1 failed/i.test(slot) && !/lowest of/i.test(slot)) ok(`the card shows site health: "${slot}"`);
   else fail(`the card's site health reads "${slot}"`);
+  // The core keeps each check, so after a reload the card still has it, with when it ran.
+  await page.reload();
+  await page.getByRole("heading", { name: "Projects" }).waitFor();
+  await page.locator("article", { hasText: "Billing platform" }).locator(".check").waitFor({ timeout: 5000 }).catch(() => {});
+  if (/checked/.test(await page.locator("article", { hasText: "Billing platform" }).locator(".check").innerText().catch(() => ""))) ok("the card keeps the stored check and says when it ran");
+  else fail("the card does not show the stored check");
+
+  if (label === "desktop") {
+    // A favourite is listed first, with its top tickets.
+    const starBtn = page.getByRole("button", { name: "Favourite Billing platform" });
+    await starBtn.click();
+    await page.locator("article").first().getByText("Top tickets").waitFor({ timeout: 5000 }).catch(() => {});
+    const first = await page.locator("article").first().innerText();
+    if ((await starBtn.getAttribute("aria-pressed")) === "true" && /Billing platform/.test(first) && /BILL-1/.test(first)) ok("a starred project goes first and lists its top tickets");
+    else fail(`starring: pressed=${await starBtn.getAttribute("aria-pressed")}, first card reads "${first.replace(/\s+/g, " ").slice(0, 120)}"`);
+    if (/starred/.test(await page.locator('[aria-live="polite"]').innerText())) ok("starring is announced");
+    else fail("starring was not announced");
+  }
   await axe(page, `${label} projects`);
   if (label === "desktop") {
     // Skip link, five sections, Run checks, Add project, one link per project.
@@ -196,6 +214,45 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   if ((await page.title()) === "Todos · Kodo") ok("the tab title names the page");
   else fail(`tab title is "${await page.title()}"`);
   await axe(page, `${label} todos`);
+  if (label === "desktop") {
+    // New todos take a priority and a project from the form.
+    await page.getByLabel("New todo").fill("Send the invoice");
+    await page.getByLabel("Priority").selectOption("high");
+    await page.getByLabel("Project").selectOption({ label: "Billing platform" });
+    await page.getByRole("button", { name: "Add" }).click();
+    const added = page.locator(".card", { hasText: "Send the invoice" });
+    await added.waitFor();
+    const meta = await added.innerText();
+    if (/High/i.test(meta) && /Billing platform/i.test(meta)) ok("a new todo shows the priority and project picked");
+    else fail(`new todo reads "${meta.replace(/\s+/g, " ")}"`);
+
+    // Dragging a todo past the last column must not scroll the board away.
+    const board = page.locator(".board");
+    const before = await board.evaluate((b) => ({ left: b.scrollLeft, width: b.scrollWidth }));
+    const box = await added.boundingBox();
+    const view = page.viewportSize();
+    await page.mouse.move(box.x + 20, box.y + 10);
+    await page.mouse.down();
+    for (let x = box.x + 20; x < view.width - 2; x += 40) await page.mouse.move(x, box.y + 10);
+    await page.mouse.move(view.width - 2, box.y + 10);
+    await page.waitForTimeout(600);
+    const during = await board.evaluate((b) => ({ left: b.scrollLeft, width: b.scrollWidth }));
+    await page.mouse.up();
+    if (during.width === before.width && during.left === before.left) ok("dragging a todo past Done leaves the board where it is");
+    else fail(`dragging past Done moved the board: ${JSON.stringify(before)} -> ${JSON.stringify(during)}`);
+    // And a drag still moves it.
+    await page.locator(".card", { hasText: "Send the invoice" }).waitFor();
+    const card2 = await page.locator(".card", { hasText: "Send the invoice" }).boundingBox();
+    const doing = await page.getByRole("group", { name: "Doing" }).boundingBox();
+    await page.mouse.move(card2.x + 20, card2.y + 10);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(card2.x + 20 + ((doing.x + 60 - card2.x - 20) * i) / 10, doing.y + 60);
+    await page.mouse.up();
+    await page.getByRole("group", { name: "Doing" }).getByText("Send the invoice").waitFor({ timeout: 5000 }).then(
+      () => ok("dragging a todo onto Doing moves it there"),
+      () => fail("dragging a todo onto Doing did not move it"),
+    );
+  }
   for (const p of ["Ideas", "Activity", "Settings"]) {
     await nav(page, p);
     await page.getByRole("heading", { name: p, exact: true }).waitFor();
@@ -203,7 +260,7 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   }
 
   await nav(page, "Projects");
-  await page.getByRole("button", { name: "Billing platform" }).click();
+  await page.getByRole("button", { name: "Billing platform", exact: true }).click();
   await page.getByRole("group", { name: "Backlog" }).waitFor();
   await axe(page, `${label} board`);
   await page.getByRole("navigation", { name: "Project" }).getByRole("button", { name: /Site health/ }).click();
@@ -221,6 +278,11 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   }
   await page.getByRole("navigation", { name: "Project" }).getByRole("button", { name: /Board/ }).click();
   await page.getByRole("group", { name: "Backlog" }).waitFor();
+  if (label === "desktop") {
+    const projects = await api("GET", "/projects");
+    if (projects.find((p) => p.name === "Billing platform")?.last_opened_at) ok("opening a project records when it was opened");
+    else fail("opening a project did not record it");
+  }
 
   // The drawer: a labelled modal, closed by Escape, focus back on the card.
   const card = page.locator('[data-key="BILL-1"]');

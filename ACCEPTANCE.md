@@ -22,6 +22,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 
 ## 3. Todos and ideas
 - The `todos` board shall exist without any project. *(core test)*
+- A todo has a priority (low, med by default, high) and may be tied to a project; both are picked in the form when it is added. *(core and mcp tests, `pnpm e2e:ui`)*
 - `capture_idea` shall store text up to 10,000 characters with optional tags and project. *(mcp test)*
 
 ## 4. Code, CI, security
@@ -34,7 +35,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - `run_site_check` shall run Lighthouse on this machine (headless Chrome, error reporting off) and store the four category scores, the main metrics and the failing audits for every run. *(repo-core test with a fake CLI; `pnpm e2e:ui` runs the real one against Kodo's own page)*
 - A run that cannot load the page shall be stored with its error and no scores, and shall never read as a score of zero. *(core test, `pnpm e2e:ui`)*
 - A category that falls 5 points or more since the last scored run is a drop, shown in words on the site and counted on the project card. *(core + web test)*
-- Lighthouse runs one at a time; the same site cannot run twice at once (`conflict`). Sites run again on the weekly audit slot. *(core test)*
+- Lighthouse runs one at a time; the same site cannot run twice at once (`conflict`). Sites run again on the daily check. *(core test)*
 
 ## 5. Privacy (hard rule)
 - The commit reader shall never request `%an %ae %cn %ce %GS %GK`. *(core test inspects the git args)*
@@ -60,6 +61,9 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - A skip link is the first Tab stop; opening a page names it in the tab title and moves focus to its heading. *(`pnpm e2e:ui`)*
 - Text contrast ≥ 4.5:1, control outlines ≥ 3:1 (oriie token ratios). *(axe)*
 - Severity, CI status and Lighthouse scores shall always show a word or number, never colour alone. *(component test)*
+- A project can be starred (a toggle button with `aria-pressed`, announced). Starred projects are listed first and show their three most pressing open tickets: high before med before low, then flagged ones, then oldest. Each card says when the project was last opened. *(core, api and component tests, `pnpm e2e:ui`)*
+- Dragging a card or todo past the last column shall not scroll or widen the board: the dragged copy is drawn in a fixed layer. *(`pnpm e2e:ui`)*
+- Checks (fetch, CI, audit, Lighthouse) run on their own once a day at 09:00 local, catching up once after the machine slept, and each card shows its last check and when it ran, after a restart too. *(core tests, `pnpm e2e:ui`)*
 
 ## 8. Security
 - The core API shall bind 127.0.0.1 only and refuse requests without the launch token or with another Host. *(core test)*

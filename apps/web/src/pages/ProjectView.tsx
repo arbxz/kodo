@@ -1,4 +1,4 @@
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ArrowLeft, FolderPlus, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Board as BoardData, type Repo, type RepoStatus, type SecurityRow, type Ticket } from "../api";
@@ -23,6 +23,10 @@ export function ProjectView() {
     async () => api.get<{ id: string; name: string; prefix: string; repos: Repo[] }>(`/projects/${projectId}`),
     [projectId],
   );
+  // "Last opened" on the dashboard. View state: not undone, not in the activity log.
+  useEffect(() => {
+    if (projectId) void api.post(`/projects/${projectId}/opened`).catch(() => undefined);
+  }, [projectId]);
   if (!projectId) return null;
   return (
     <div className="project">
@@ -62,6 +66,7 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const [lifted, setLifted] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const q = new URLSearchParams(Object.entries({ epic, priority, repo }).filter(([, v]) => v)).toString();
   const { data, error: loadError } = useData(() => api.get<BoardData>(`/projects/${projectId}/board${q ? `?${q}` : ""}`), [projectId, q]);
@@ -165,7 +170,16 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
       </div>
       <ErrorLine error={error ?? loadError} />
       {data && (
-        <DndContext sensors={sensors} onDragEnd={(e) => void onDragEnd(e)} accessibility={BOARD_A11Y}>
+        <DndContext
+          sensors={sensors}
+          onDragStart={(e) => setLifted(String(e.active.id))}
+          onDragCancel={() => setLifted(null)}
+          onDragEnd={(e) => {
+            setLifted(null);
+            void onDragEnd(e);
+          }}
+          accessibility={BOARD_A11Y}
+        >
           <div className="board">
             {data.columns.map((c) => (
               <Column key={c.id} id={c.id} name={c.name} count={c.tickets.length}>
@@ -198,6 +212,18 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
               </Column>
             ))}
           </div>
+          {/* The card under the pointer is drawn in a fixed layer, so dragging it past the
+              last column can't widen the board and make it scroll away. */}
+          <DragOverlay dropAnimation={null}>
+            {lifted && (() => {
+              const t = data.columns.flatMap((c) => c.tickets).find((x) => x.key === lifted);
+              return t ? (
+                <div className={`card dragging${t.is_blocked ? " blocked" : ""}`}>
+                  <CardFace t={t} repos={repos} epics={data.epics} />
+                </div>
+              ) : null;
+            })()}
+          </DragOverlay>
         </DndContext>
       )}
       {open && data && <TicketDrawer ticketKey={open} board={data} repos={repos} onClose={() => setOpen(null)} />}
@@ -229,17 +255,13 @@ const ARROWS: Record<string, "left" | "right" | "up" | "down"> = { ArrowLeft: "l
 function Card({ t, repos, epics, selected, onOpen, onStep }: { t: Ticket; repos: Repo[]; epics: BoardData["epics"]; selected: boolean; onOpen: () => void; onStep: (dir: "left" | "right" | "up" | "down") => void }) {
   const drag = useDraggable({ id: t.key });
   const drop = useDroppable({ id: t.key });
-  const style = drag.transform ? { transform: `translate(${drag.transform.x}px, ${drag.transform.y}px)`, zIndex: 5 } : undefined;
-  const repo = repos.find((r) => r.id === t.repo_id);
-  const epic = epics.find((e) => e.id === t.epic_id);
   return (
     <div
       ref={(n) => {
         drag.setNodeRef(n);
         drop.setNodeRef(n);
       }}
-      className={`card${t.is_blocked ? " blocked" : ""}${selected ? " selected" : ""}${drag.isDragging ? " dragging" : ""}`}
-      style={style}
+      className={`card${t.is_blocked ? " blocked" : ""}${selected ? " selected" : ""}${drag.isDragging ? " lifted" : ""}`}
       {...drag.listeners}
       {...drag.attributes}
       role="button"
@@ -256,6 +278,17 @@ function Card({ t, repos, epics, selected, onOpen, onStep }: { t: Ticket; repos:
         }
       }}
     >
+      <CardFace t={t} repos={repos} epics={epics} />
+    </div>
+  );
+}
+
+/** What a ticket card shows; drawn in the column and again under the pointer while dragging. */
+function CardFace({ t, repos, epics }: { t: Ticket; repos: Repo[]; epics: BoardData["epics"] }) {
+  const repo = repos.find((r) => r.id === t.repo_id);
+  const epic = epics.find((e) => e.id === t.epic_id);
+  return (
+    <>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="key">{t.key}</span>
         <span className="row" style={{ gap: 4 }}>
@@ -275,7 +308,7 @@ function Card({ t, repos, epics, selected, onOpen, onStep }: { t: Ticket; repos:
           {epic && <span className="tag">{epic.title}</span>}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

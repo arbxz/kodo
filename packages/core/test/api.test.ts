@@ -120,6 +120,23 @@ describe("loopback API", async () => {
     }
   });
 
+  it("stars a project, marks it opened, and puts its top tickets on the card", async () => {
+    const t = api.token;
+    await raw(api.port, { method: "POST", path: "/projects", token: t, body: { name: "Fav" } });
+    await raw(api.port, { method: "POST", path: "/tickets", token: t, body: { project: "fav", title: "Urgent", priority: "high" } });
+    const bad = await raw(api.port, { method: "PATCH", path: "/projects/fav", token: t, body: { name: "Renamed" } });
+    assert.equal(bad.status, 400);
+    const starred = await raw(api.port, { method: "PATCH", path: "/projects/fav", token: t, body: { favorite: true } });
+    assert.equal(starred.json.favorite, 1);
+    const opened = await raw(api.port, { method: "POST", path: "/projects/fav/opened", token: t });
+    assert.ok(opened.json.last_opened_at);
+    const list = await raw(api.port, { path: "/projects", token: t });
+    assert.equal(list.json[0].name, "Fav", "favourites first");
+    assert.deepEqual(list.json[0].top.map((x: { title: string }) => x.title), ["Urgent"]);
+    assert.equal(list.json[0].check, null);
+    assert.deepEqual(list.json.find((p: { name: string }) => p.name !== "Fav").top, []);
+  });
+
   it("streams change events", async () => {
     const got = await new Promise<string>((resolve, reject) => {
       const req = http.get({ host: "127.0.0.1", port: api.port, path: `/events?token=${api.token}`, headers: { host: `127.0.0.1:${api.port}` } }, (res) => {

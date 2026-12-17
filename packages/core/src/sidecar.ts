@@ -2,8 +2,7 @@
 import { startApi } from "./api.js";
 import { Kodo } from "./kodo.js";
 import { dbFile } from "./paths.js";
-import { auditDue, DEFAULT_AUDIT_SCHEDULE, type AuditSchedule } from "./schedule.js";
-import type { AuditRun } from "./kodo.js";
+import { checkDue, DEFAULT_CHECK_SCHEDULE, type CheckSchedule } from "./schedule.js";
 
 /**
  * The desktop app's core process. Tauri starts it, reads one JSON line from
@@ -23,30 +22,29 @@ const api = await startApi(kodo, {
 });
 process.stdout.write(`${JSON.stringify({ url: api.url, token: api.token })}\n`);
 
-let auditing = false;
-async function weeklyAudits(): Promise<void> {
-  if (auditing) return;
-  auditing = true;
+let checking = false;
+/**
+ * The daily check, the same as "Run checks" on the dashboard: every repo is
+ * fetched, its CI read and its dependencies audited, then every site gets a
+ * Lighthouse run. Each repo and site runs once per daily slot, so a Mac that
+ * was asleep at 09:00 catches up once when Kodo next runs.
+ */
+async function dailyChecks(): Promise<void> {
+  if (checking) return;
+  checking = true;
   try {
-    const schedule = kodo.getSetting<AuditSchedule>("audit_schedule", DEFAULT_AUDIT_SCHEDULE);
-    for (const p of kodo.listProjects()) {
-      for (const r of kodo.repos(p.id)) {
-        const last = kodo.getSetting<AuditRun | null>(`audit:${r.id}`, null);
-        if (auditDue(last?.at ?? null, new Date(), schedule)) await kodo.runAudit(r.id);
-      }
-    }
-    // Site health runs on the same weekly slot.
-    for (const site of kodo.sitesDue((at) => auditDue(at, new Date(), schedule))) {
-      await kodo.runSiteCheck(site.id).catch(() => undefined);
-    }
+    const schedule = kodo.getSetting<CheckSchedule>("check_schedule", DEFAULT_CHECK_SCHEDULE);
+    const due = (at: string | null) => checkDue(at, new Date(), schedule);
+    for (const r of kodo.reposDue(due)) await kodo.checkRepo(r.id);
+    for (const site of kodo.sitesDue(due)) await kodo.runSiteCheck(site.id).catch(() => undefined);
   } catch (err) {
-    process.stderr.write(`kodo: weekly audit stopped: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`kodo: daily check stopped: ${err instanceof Error ? err.message : String(err)}\n`);
   } finally {
-    auditing = false;
+    checking = false;
   }
 }
-const timer = setInterval(weeklyAudits, 60 * 60 * 1000);
-setTimeout(weeklyAudits, 30_000).unref();
+const timer = setInterval(dailyChecks, 15 * 60 * 1000);
+setTimeout(dailyChecks, 30_000).unref();
 
 const stop = async () => {
   clearInterval(timer);

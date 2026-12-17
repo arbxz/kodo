@@ -86,9 +86,9 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 /* ---------- projects grid ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .cell { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; text-align: left; background: transparent; cursor: pointer; text-transform: none; font-size: 14px; font-weight: 400; letter-spacing: 0; white-space: normal; flex: initial; min-width: 0; }
-/* The five parts of a cell share rows with the cells beside it, so names of different lengths don't stagger the stats. */
+/* The six parts of a cell share rows with the cells beside it, so names of different lengths don't stagger the stats. */
 @supports (grid-template-rows: subgrid) {
-  .cell { display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); grid-row: span 5; align-content: start; row-gap: 10px; }
+  .cell { display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); grid-row: span 6; align-content: start; row-gap: 10px; }
   .cell > .slot { align-self: end; }
 }
 .cell > .row { align-items: flex-start; min-width: 0; }
@@ -108,6 +108,14 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 .stat .label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stat b { display: block; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .slot { border: 1px dashed var(--line); padding: 8px; }
+/* Above the stretched link, so the star is its own button. */
+.star { position: relative; z-index: 1; color: var(--text-dim); }
+.star.on { color: var(--accent-ink); }
+.top { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.top ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.top li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 13px; }
+.top .key { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.top .title { -webkit-line-clamp: 1; }
 
 /* ---------- tags ---------- */
 .tag { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 5px; border: 1px solid var(--line-strong); display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
@@ -141,6 +149,8 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 .card.blocked { border-left: 3px solid transparent; border-image: repeating-linear-gradient(45deg, var(--text) 0 2px, transparent 2px 5px) 0 0 0 3px; }
 .card.selected { outline: 2px solid var(--select); outline-offset: -1px; }
 .card.dragging { box-shadow: var(--shadow); opacity: 0.95; cursor: grabbing; }
+/* The card left in its column while its copy follows the pointer (DragOverlay). */
+.card.lifted { opacity: 0.35; }
 .card .key { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
 .card .title { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
@@ -279,3 +289,6 @@ a.tag:hover { text-decoration: underline; }
   .card.selected { outline-color: Highlight; }
 }
 .code-block { background: var(--panel-2); border: 1px solid var(--line-strong); padding: 12px; margin: 0; width: max-content; min-width: 100%; }
+.todo-form { flex-wrap: wrap; }
+.todo-form input[type="text"] { flex: 1 1 220px; }
+.todo-form select { width: auto; flex: 0 1 180px; }
