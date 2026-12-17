@@ -50,7 +50,7 @@ export interface Project {
   favorite: number; last_opened_at: string | null;
   /** The last check of its repos (daily, or Run checks); null until each repo has one. */
   check?: ProjectCheck | null;
-  /** Favourites only: the three most pressing open tickets. */
+  /** Pinned projects only: the three most pressing open tickets. */
   top?: TopTicket[];
 }
 export interface Repo { id: string; path: string; name: string; remote: string | null; projects?: { id: string; name: string }[] }

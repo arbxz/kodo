@@ -73,7 +73,7 @@ All access through prepared statements; no string-built SQL.
 
 ## 7. Routes & API
 Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must be `127.0.0.1:<port>`.
-- `GET /projects` (favourites first; each with needs-you, site health, its last check, and for favourites its top three open tickets), `POST /projects`, `GET/PATCH/DELETE /projects/:id` (PATCH takes `favorite`), `POST /projects/:id/opened`
+- `GET /projects` (pinned first; each with needs-you, site health, its last check, and for pinned ones its top three open tickets), `POST /projects`, `GET/PATCH/DELETE /projects/:id` (PATCH takes `favorite`), `POST /projects/:id/opened`
 - `POST /projects/:id/repos`, `DELETE /projects/:id/repos/:repo` (unlink; the repo goes when no project uses it), `POST /discover` (folder → candidate repos)
 - `GET /boards/:board`, `POST /tickets`, `PATCH /tickets/:id`, `POST /tickets/:id/move`, `POST/DELETE /links`
 - `POST /epics`, `PATCH /epics/:id`, `POST /todos`, `PATCH /todos/:id`, `POST /ideas`, `PATCH /ideas/:id`

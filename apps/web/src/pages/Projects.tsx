@@ -1,4 +1,4 @@
-import { Plus, RefreshCw, Star } from "lucide-react";
+import { Pin, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { api, type Project, type SiteHealth, type TopTicket } from "../api";
 import { AddProject } from "../components/AddProject";
@@ -60,18 +60,18 @@ export function Projects() {
         return { ...p, repos: full.repos.length, repoIds: full.repos.map((r) => r.id), open: open.length, blocked: open.filter((t) => t.is_blocked).length };
       }),
     );
-    // Favourites first, then "needs you", then by name.
+    // Pinned first, then "needs you", then by name.
     return rows.sort((a, b) => b.favorite - a.favorite || Number(b.needs_you) - Number(a.needs_you) || a.name.localeCompare(b.name));
   }, []);
 
-  async function star(p: Row) {
+  async function pin(p: Row) {
     const on = !p.favorite;
     try {
       await api.patch(`/projects/${p.id}`, { favorite: on });
-      announce(on ? `${p.name} starred: it's listed first, with its top tickets.` : `${p.name} unstarred.`);
+      announce(on ? `${p.name} pinned: it's listed first, with its top tickets.` : `${p.name} unpinned.`);
       reload();
     } catch (e) {
-      announce(`Couldn't change the star: ${e instanceof Error ? e.message : String(e)}`);
+      announce(`Couldn't change the pin: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -137,7 +137,7 @@ export function Projects() {
       {data && data.length > 0 && (
         <div className="grid">
           {data.map((p) => (
-            <article key={p.id} className="cell">
+            <article key={p.id} className={`cell${p.favorite ? " pinned" : ""}`}>
               <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
                 <h2 title={p.name}>
                   <Mark />
@@ -149,13 +149,13 @@ export function Projects() {
                 <span className="row" style={{ gap: 6, flex: "none" }}>
                   {p.needs_you && <span className="tag needs">Needs you</span>}
                   <button
-                    className={`icon ghost star${p.favorite ? " on" : ""}`}
+                    className={`icon ghost pin${p.favorite ? " on" : ""}`}
                     aria-pressed={p.favorite === 1}
-                    aria-label={`Favourite ${p.name}`}
-                    title={p.favorite ? "Starred: listed first, with its top tickets" : "Star: list it first, with its top tickets"}
-                    onClick={() => void star(p)}
+                    aria-label={`Pin ${p.name}`}
+                    title={p.favorite ? "Pinned: listed first, with its top tickets" : "Pin: list it first, with its top tickets"}
+                    onClick={() => void pin(p)}
                   >
-                    <Star size={16} aria-hidden="true" fill={p.favorite ? "currentColor" : "none"} />
+                    <Pin size={16} aria-hidden="true" fill={p.favorite ? "currentColor" : "none"} />
                   </button>
                 </span>
               </div>
@@ -208,7 +208,7 @@ export function Projects() {
   );
 }
 
-/** A favourite's three most pressing open tickets. */
+/** A pinned project's three most pressing open tickets. */
 export function TopTickets({ tickets }: { tickets: TopTicket[] }) {
   if (!tickets.length) return <span className="top label">No open tickets</span>;
   return (

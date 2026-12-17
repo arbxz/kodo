@@ -178,15 +178,15 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
   else fail("the card does not show the stored check");
 
   if (label === "desktop") {
-    // A favourite is listed first, with its top tickets.
-    const starBtn = page.getByRole("button", { name: "Favourite Billing platform" });
+    // A pinned project is listed first, with its top tickets.
+    const starBtn = page.getByRole("button", { name: "Pin Billing platform" });
     await starBtn.click();
     await page.locator("article").first().getByText("Top tickets").waitFor({ timeout: 5000 }).catch(() => {});
     const first = await page.locator("article").first().innerText();
-    if ((await starBtn.getAttribute("aria-pressed")) === "true" && /Billing platform/.test(first) && /BILL-1/.test(first)) ok("a starred project goes first and lists its top tickets");
-    else fail(`starring: pressed=${await starBtn.getAttribute("aria-pressed")}, first card reads "${first.replace(/\s+/g, " ").slice(0, 120)}"`);
-    if (/starred/.test(await page.locator('[aria-live="polite"]').innerText())) ok("starring is announced");
-    else fail("starring was not announced");
+    if ((await starBtn.getAttribute("aria-pressed")) === "true" && /Billing platform/.test(first) && /BILL-1/.test(first) && (await page.locator("article").first().getAttribute("class")).includes("pinned")) ok("a pinned project goes first, with its top tickets and the accent edge");
+    else fail(`pinning: pressed=${await starBtn.getAttribute("aria-pressed")}, first card reads "${first.replace(/\s+/g, " ").slice(0, 120)}"`);
+    if (/pinned/.test(await page.locator('[aria-live="polite"]').innerText())) ok("pinning is announced");
+    else fail("pinning was not announced");
   }
   await axe(page, `${label} projects`);
   if (label === "desktop") {

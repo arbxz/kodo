@@ -61,7 +61,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - A skip link is the first Tab stop; opening a page names it in the tab title and moves focus to its heading. *(`pnpm e2e:ui`)*
 - Text contrast ≥ 4.5:1, control outlines ≥ 3:1 (oriie token ratios). *(axe)*
 - Severity, CI status and Lighthouse scores shall always show a word or number, never colour alone. *(component test)*
-- A project can be starred (a toggle button with `aria-pressed`, announced). Starred projects are listed first and show their three most pressing open tickets: high before med before low, then flagged ones, then oldest. Each card says when the project was last opened. *(core, api and component tests, `pnpm e2e:ui`)*
+- A project can be pinned (a pin toggle button with `aria-pressed`, announced; a pinned card gets a vermilion left edge). Pinned projects are listed first and show their three most pressing open tickets: high before med before low, then flagged ones, then oldest. Each card says when the project was last opened. *(core, api and component tests, `pnpm e2e:ui`)*
 - Dragging a card or todo past the last column shall not scroll or widen the board: the dragged copy is drawn in a fixed layer. *(`pnpm e2e:ui`)*
 - Checks (fetch, CI, audit, Lighthouse) run on their own once a day at 09:00 local, catching up once after the machine slept, and each card shows its last check and when it ran, after a restart too. *(core tests, `pnpm e2e:ui`)*
 

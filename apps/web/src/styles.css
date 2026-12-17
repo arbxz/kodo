@@ -108,9 +108,11 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 .stat .label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stat b { display: block; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .slot { border: 1px dashed var(--line); padding: 8px; }
-/* Above the stretched link, so the star is its own button. */
-.star { position: relative; z-index: 1; color: var(--text-dim); }
-.star.on { color: var(--accent-ink); }
+/* Above the stretched link, so the pin is its own button. */
+.pin { position: relative; z-index: 1; color: var(--text-dim); }
+.pin.on { color: var(--text); }
+/* A pinned card carries a vermilion left edge; the filled pin says it in shape too. */
+.cell.pinned { box-shadow: inset 3px 0 0 var(--accent); }
 .top { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .top ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .top li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 13px; }
