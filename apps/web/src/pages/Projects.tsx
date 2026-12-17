@@ -28,6 +28,15 @@ const PARALLEL = 3;
 /** The core fetches, reads CI and audits, and keeps the result for the card (the daily check does the same). */
 const checkRepo = (id: string) => api.post<RepoCheck>(`/repos/${id}/check`, {});
 
+/** Wait (up to five minutes) for a site's run already in progress to finish. */
+async function untilIdle(projectId: string, siteId: string): Promise<void> {
+  for (let i = 0; i < 150; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const list = await api.get<{ id: string; running: boolean }[]>(`/projects/${projectId}/sites`).catch(() => []);
+    if (!list.find((x) => x.id === siteId)?.running) return;
+  }
+}
+
 /** One line for a card once its repos are checked. */
 export function summary(checks: RepoCheck[]): string {
   const sum = (f: (c: RepoCheck) => number) => checks.reduce((n, c) => n + f(c), 0);
@@ -92,8 +101,12 @@ export function Projects() {
     );
     // Lighthouse runs one site at a time in the core, so these queue there.
     for (const r of rows.filter((x) => x.health?.sites)) {
-      const list = await api.get<{ id: string }[]>(`/projects/${r.id}/sites`).catch(() => []);
-      for (const site of list) await api.post(`/sites/${site.id}/run`).catch(() => undefined);
+      const list = await api.get<{ id: string; running: boolean }[]>(`/projects/${r.id}/sites`).catch(() => []);
+      for (const site of list) {
+        // The daily check may already be running this site: wait for that run rather than ask for a second.
+        if (site.running) await untilIdle(r.id, site.id);
+        else await api.post(`/sites/${site.id}/run`).catch(() => undefined);
+      }
     }
     setChecking(false);
     reload();
