@@ -7,7 +7,7 @@ dependency advisories, with an MCP server so Claude can manage them. A project i
 The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 - Kodo never writes to a repository. Git calls are read-only plus `fetch`; no commit, push, merge, checkout, stash or reset.
 - Commit data passes through `packages/core/src/sanitize.ts` before it leaves the core. Never ask git for author, committer or signer fields.
-- Git, CI and audit logic lives in `packages/repo-core` (moved from depstorm, now named fujin: arbxz/fujin). Fix bugs there, and mirror the fix in fujin until it depends on the package. repo-core is synced to fujin 2.1.1.
+- Git, CI, audit and Lighthouse logic lives in `packages/repo-core`, published to npm as `@arbxz/repo-core` and used by fujin (arbxz/fujin, formerly depstorm). Fix bugs there with a test; to ship a fix to fujin, raise the package version, tag `repo-core-vX.Y.Z` (publishes it), then raise fujin's range. See PROJECT.md §3b. A changed export is a major version.
 - MCP tool list is `packages/mcp/src/catalog.ts`; every entry has a handler and a test.
 - UI uses oriie's tokens and rules (`DESIGN.md`, `docs/oriie-MASTER.md`).
 
@@ -22,7 +22,7 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 | Auth / billing | none: per-launch loopback token |
 
 ## Code map
-- `packages/repo-core/` — discovery, git status, CI via `gh`, audits, workspace cache (from depstorm); `lighthouse.ts` runs Lighthouse and keeps a summary
+- `packages/repo-core/` — `@arbxz/repo-core` on npm, shared with fujin: discovery, git status, CI via `gh`, audits, workspace cache; `lighthouse.ts` runs Lighthouse and keeps a summary. README for npm users, publish workflow `.github/workflows/publish-repo-core.yml`
 - `packages/core/` — db, services, sanitizer, scheduler, HTTP API
 - `packages/mcp/` — MCP server, tool catalog, argument validation
 - `apps/web/` — React UI, served by the core (`pnpm start`)

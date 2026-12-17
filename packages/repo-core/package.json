@@ -4,6 +4,11 @@
   "description": "Project discovery, git status, CI lookup and dependency audits, shared by Kodo and fujin",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arbxz/kodo.git",
+    "directory": "packages/repo-core"
+  },
   "engines": {
     "node": ">=22.18"
   },
@@ -16,22 +21,45 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
+  "keywords": [
+    "git",
+    "audit",
+    "npm",
+    "pnpm",
+    "yarn",
+    "lighthouse",
+    "monorepo"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "node --import tsx --import ./test/helpers/isolate-git.ts --test \"test/**/*.test.ts\""
+    "test": "node --import tsx --import ./test/helpers/isolate-git.ts --test \"test/**/*.test.ts\"",
+    "prepublishOnly": "pnpm run typecheck && pnpm run test && pnpm run build"
   },
   "dependencies": {
     "consola": "^3.4.2",
     "execa": "^10.0.1",
-    "lighthouse": "^13.9.0",
     "simple-git": "^4.0.2"
+  },
+  "peerDependencies": {
+    "lighthouse": "^13.9.0"
+  },
+  "peerDependenciesMeta": {
+    "lighthouse": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "lighthouse": "^13.9.0"
   }
 }

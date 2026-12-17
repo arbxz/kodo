@@ -1,0 +1,31 @@
+# Publish @arbxz/repo-core to npm when a tag repo-core-vX.Y.Z is pushed.
+# Needs the NPM_TOKEN repository secret: an npm automation (or granular,
+# publish-only) token for an account that owns the @arbxz scope.
+name: publish-repo-core
+on:
+  push:
+    tags: ["repo-core-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, registry-url: "https://registry.npmjs.org" }
+      - run: pnpm install --frozen-lockfile
+      - name: Tag matches the package version
+        env: { TAG: "${{ github.ref_name }}" }
+        run: |
+          version=$(node -p "require('./packages/repo-core/package.json').version")
+          test "$TAG" = "repo-core-v$version" || { echo "Tag $TAG does not match version $version"; exit 1; }
+      - run: pnpm --filter @arbxz/repo-core run typecheck
+      - run: pnpm --filter @arbxz/repo-core run test
+      - run: pnpm --filter @arbxz/repo-core run build
+      - name: Publish
+        env: { NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}" }
+        run: pnpm --filter @arbxz/repo-core publish --no-git-checks --access public

@@ -21,7 +21,8 @@
   },
   "dependencies": {
     "@arbxz/repo-core": "workspace:*",
-    "simple-git": "^4.0.2"
+    "simple-git": "^4.0.2",
+    "lighthouse": "^13.9.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

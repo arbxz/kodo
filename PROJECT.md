@@ -12,7 +12,7 @@
 |---|---|---|
 | Language / runtime | TypeScript, Node 24 (engines `>=22.18`) | Same as depstorm; shared core |
 | Repo tooling | pnpm workspace | Same as owner's other repos |
-| Git / CI / audits | `@arbxz/repo-core` (from depstorm: simple-git, execa, `gh`) | Reuse, tested |
+| Git / CI / audits / Lighthouse | `@arbxz/repo-core`, published to npm and also used by fujin (formerly depstorm): simple-git, execa, `gh`, optional `lighthouse` | One tested copy for both tools |
 | Storage | SQLite via built-in `node:sqlite`, one file | Relational data; no native module to build (changed from better-sqlite3, 2026-12-16) |
 | Core API | Node `http` on 127.0.0.1, random port, bearer token per launch; SSE for change events | No framework needed; loopback only |
 | MCP | `@modelcontextprotocol/sdk` 1.32.2 over stdio | Same version as depstorm and oriie |
@@ -24,13 +24,31 @@
 ## 3. Repository layout
 ```
 kodo/
-  packages/repo-core/   discovery, git status, CI lookup, audits, workspace cache (moved from depstorm)
+  packages/repo-core/   @arbxz/repo-core on npm: discovery, git status, CI lookup, audits, workspace cache, Lighthouse (shared with fujin)
   packages/core/        Kodo domain: db schema + migrations, services, sanitizer, scheduler, HTTP API
   packages/mcp/         stdio MCP server; tool catalog; calls packages/core in-process on the same db
   apps/desktop/         Tauri 2 + React UI; talks to the core over loopback HTTP + SSE
   research/             phase-1 dossier
   docs/                 oriie design master copy, MCP guide
 ```
+
+## 3b. The shared package (`@arbxz/repo-core`)
+Kodo and fujin (arbxz/fujin, formerly depstorm) read repositories the same way, so that code is one package with one test suite.
+
+```text
+                 packages/repo-core  (source + tests, here)
+                          │  tag repo-core-vX.Y.Z → npm
+          ┌───────────────┴────────────────┐
+   Kodo: workspace:*                 fujin: ^X.Y.Z from npm
+   (packages/core, packages/mcp)     (CLI, dashboard, MCP server)
+```
+
+- **What it holds:** discovery (`discoverProjects`, `findGitRoot`, `groupByRepository`), git status and CI via `gh`, audit runners and parsers for npm, pnpm and yarn, ignore rules, fujin's `Workspace` cache, `Semaphore`, `writeFileAtomic`, `redactGitError`, the shared types (`FujinConfig`, `ProjectInfo`), and the Lighthouse runner.
+- **What it doesn't:** anything that writes to a repository. fujin's stash, branch, commit, push, merge and release code stays in fujin; Kodo never writes at all.
+- **Consumers:** Kodo links it as `workspace:*`, so it always runs the source in this repo. fujin pins a semver range from npm, because fujin is installed from a release tarball and its dependencies must come from the registry.
+- **Lighthouse** is an optional peer dependency (about 20 MB). Kodo's core depends on it; fujin doesn't, and `runLighthouse` reports "not installed" without it.
+- **Changing it:** fix it in `packages/repo-core` with a test, raise its `version`, merge, then push a tag `repo-core-vX.Y.Z`. `.github/workflows/publish-repo-core.yml` checks that the tag matches the version, runs the package's typecheck, tests and build, and publishes it with the `NPM_TOKEN` secret. Then raise the range in fujin.
+- **Compatibility:** semver. A changed export or type is a major version, because fujin compiles against the types.
 
 ## 4. Core engine / logic
 - **Projects** group repos. Adding a folder runs repo-core discovery and proposes repos (all ticked); picking repos one by one lists every repo found under allowed folders.
