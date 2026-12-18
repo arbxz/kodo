@@ -1,8 +1,8 @@
 {
   "name": "kodo",
   "displayName": "Kodo",
-  "version": "0.1.0",
-  "description": "Keeps Kodo's tickets, todos and their status up to date while Claude works, and hands a project's context to the next session or tool. Needs Kodo installed and started once.",
+  "version": "0.2.0",
+  "description": "Keeps Kodo's tickets, todos and their status up to date while Claude works, and hands a project's context to the next session or tool. Includes the practices and security-check skills, and links ship, deep-refactor and humanizer work to the board. Needs Kodo installed and started once.",
   "author": { "name": "arbxz" },
   "repository": "https://github.com/arbxz/kodo",
   "license": "UNLICENSED",

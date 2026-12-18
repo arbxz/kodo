@@ -43,7 +43,9 @@ Before finishing, it is asked once to update Kodo if it changed files without do
 /plugin install kodo@kodo
 ```
 
-See [plugin/README.md](plugin/README.md). Remove a hand-added `kodo` server (`claude mcp remove kodo -s user`) so
+The plugin also carries the `practices` and `security-check` skills (engineering standards and a security review
+that put their steps and findings on the board), and a `workflows` skill that records ship, deep-refactor and
+humanizer work in Kodo. See [plugin/README.md](plugin/README.md). Remove a hand-added `kodo` server (`claude mcp remove kodo -s user`) so
 the tools don't appear twice.
 
 **Handing off:** **Copy brief for AI** on a project page (or MCP `get_brief`) gives the project's state as Markdown,
