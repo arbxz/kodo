@@ -484,8 +484,11 @@ export class Kodo {
 
   /**
    * The projects a folder belongs to: those with a repo the folder is in
-   * ("inside"), else those with repos under it ("contains"). Paths are
-   * compared after resolving symlinks, so /tmp and /private/tmp match.
+   * ("inside"). Failing that, a folder that holds every repo of exactly one
+   * project ("contains"), such as a group project's own folder. A folder
+   * that holds several projects' repos, like ~/projects, belongs to none of
+   * them (arbaaz, 2026-12-18: it was reported as the first project found).
+   * Paths are compared after resolving symlinks, so /tmp and /private/tmp match.
    */
   projectsForFolder(folder: string): { folder: string; matches: FolderMatch[] } {
     const real = (p: string) => {
@@ -504,7 +507,7 @@ export class Kodo {
       )
       .all() as Row[];
     const inside: FolderMatch[] = [];
-    const contains: FolderMatch[] = [];
+    const under = new Map<string, { all: boolean; matches: FolderMatch[] }>();
     for (const r of rows) {
       const rp = real(String(r.repo_path));
       const m = (relation: FolderMatch["relation"]): FolderMatch => ({
@@ -513,9 +516,14 @@ export class Kodo {
         relation,
       });
       if (abs === rp || abs.startsWith(rp + path.sep)) inside.push(m("inside"));
-      else if (rp.startsWith(abs + path.sep)) contains.push(m("contains"));
+      const entry = under.get(String(r.id)) ?? { all: true, matches: [] };
+      if (rp.startsWith(abs + path.sep)) entry.matches.push(m("contains"));
+      else entry.all = false;
+      under.set(String(r.id), entry);
     }
-    return { folder: abs, matches: inside.length ? inside : contains };
+    if (inside.length) return { folder: abs, matches: inside };
+    const whole = [...under.values()].filter((e) => e.all && e.matches.length);
+    return { folder: abs, matches: whole.length === 1 ? whole[0].matches : [] };
   }
 
   /**

@@ -59,6 +59,15 @@ export const CHANGELOG: KodoChange[] = [
     ],
     tools: ["project_for_folder", "get_brief", "add_ticket_note"],
   },
+  {
+    id: 6,
+    date: "2026-12-18",
+    title: "Folders that hold many projects",
+    changes: [
+      "project_for_folder no longer picks a project for a folder that holds several projects' repos, such as ~/projects. Matches come from a repo the folder is in, or a folder holding every repo of exactly one project. With no match, ask which project the work is for.",
+    ],
+    tools: ["project_for_folder"],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

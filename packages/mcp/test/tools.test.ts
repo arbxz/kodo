@@ -290,6 +290,9 @@ describe("working from a folder (the Claude Code plugin)", () => {
     const parent = await call("project_for_folder", { path: root });
     assert.equal(parent.data.matches[0].relation, "contains");
     assert.deepEqual((await call("project_for_folder", { path: "/nowhere/at/all" })).data.matches, []);
+    // A folder holding several projects' repos (like ~/projects) is none of them.
+    await call("add_project", { name: "Other", repos: [makeRepo(root, "other")] });
+    assert.deepEqual((await call("project_for_folder", { path: root })).data.matches, [], "a parent of two projects matches neither");
 
     const t = await call("create_ticket", { project: "Demo", title: "Fix login", body: "Done when the form submits." });
     await call("move_ticket", { ticket: t.data.key, column: "In progress" });
