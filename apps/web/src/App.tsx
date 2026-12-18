@@ -78,7 +78,7 @@ export function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="topbar">
+      <header className="topbar" data-window-titlebar>
         <div className="brand">
           <Mark /> KODO
         </div>

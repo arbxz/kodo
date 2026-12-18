@@ -45,11 +45,21 @@ The core's output goes to `core.log` in the app's log folder
 (`~/Library/Logs/com.arbxz.kodo/` on macOS). If the core cannot start, the
 window says why and shows the end of that log.
 
+## Window
+
+The page's top bar is the window's title bar, the way fujin's window works
+(gnom's style). `src-tauri/src/chrome.js` runs before each page and turns the
+element marked `data-window-titlebar` into the drag region. On macOS the
+window keeps its frame with an overlay title bar and the system draws the
+traffic lights over the bar; on Windows and Linux the frame is off and the
+script draws Windows 11 style caption buttons.
+
 ## Security
 
-The UI is loaded from `http://127.0.0.1:<port>` and gets no Tauri access at
-all; only the bundled loading page has the default core permissions, and it
-calls nothing. The window refuses to navigate anywhere but that page and the
+The UI is loaded from `http://127.0.0.1:<port>` and gets only the window's
+title bar controls (drag, minimize, maximize, close; `capabilities/core-ui.json`):
+no file, shell or other Tauri access. The bundled loading page has the default
+core permissions plus the same controls. The window refuses to navigate anywhere but that page and the
 local core: CI and advisory links open in your browser, and only `http` and
 `https` links are opened. The core's own protections (loopback only, a
 per-launch token, a Host check and a strict CSP) are in the main README.

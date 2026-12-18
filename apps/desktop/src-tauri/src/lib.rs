@@ -249,6 +249,12 @@ fn stays_in_app(url: &Url) -> bool {
     }
 }
 
+/// The script behind the window's title bar (see chrome.js), with this
+/// build's OS filled in.
+fn chrome_script() -> String {
+    include_str!("chrome.js").replace("__KODO_OS__", std::env::consts::OS)
+}
+
 fn stop(app: &AppHandle) {
     if let Some((mut child, lifeline)) = app.state::<Core>().0.lock().unwrap().take() {
         drop(lifeline);
@@ -269,7 +275,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(Core(Mutex::new(None)))
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kodo")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(400.0, 560.0)
@@ -285,7 +291,18 @@ pub fn run() {
                     open_external(&url);
                     NewWindowResponse::Deny
                 })
-                .build()?;
+                .initialization_script(chrome_script());
+            // The page's top bar is the title bar, as in fujin. macOS keeps its
+            // frame and draws the traffic lights over that 48px bar; elsewhere
+            // the frame is off and chrome.js draws the caption buttons.
+            #[cfg(target_os = "macos")]
+            let window = window
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(16.0, 28.0));
+            #[cfg(not(target_os = "macos"))]
+            let window = window.decorations(false);
+            window.build()?;
 
             let handle = app.handle().clone();
             thread::spawn(move || match start(&handle) {
@@ -321,6 +338,13 @@ mod tests {
         assert!(!ok("https://github.com/arbxz/kodo/actions/runs/1"));
         assert!(!ok("http://localhost.evil.example/"));
         assert!(!ok("file:///etc/passwd"));
+    }
+
+    #[test]
+    fn the_chrome_script_knows_which_os_it_runs_on() {
+        let script = chrome_script();
+        assert!(!script.contains("__KODO_OS__"));
+        assert!(script.contains(&format!("\"{}\" === \"macos\"", std::env::consts::OS)));
     }
 
     #[test]
