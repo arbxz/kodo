@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const dirs = ["packages/repo-core/src", "packages/core/src", "packages/mcp/src", "apps/web/src", "scripts"];
+const dirs = ["packages/repo-core/src", "packages/core/src", "packages/mcp/src", "apps/web/src", "scripts", "plugin/scripts"];
 const bad = [];
 const IMPORT = /import\s*\{([^}]*)\}\s*from\s*["'](?:node:)?child_process["']/g;
 

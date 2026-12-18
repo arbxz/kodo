@@ -136,6 +136,8 @@ export const HANDLERS: Record<string, Handler> = {
     };
   },
 
+  project_for_folder: (a, { kodo }) => kodo.projectsForFolder(home(req(a, "path"))),
+  get_brief: (a, { kodo }) => kodo.brief(req(a, "project")),
   get_ticket: (a, { kodo }) => kodo.view(kodo.ticket(req(a, "ticket"))),
 
   search: (a, { kodo }) => kodo.search(req(a, "query"), (a.limit as number | undefined) ?? 20),
@@ -166,6 +168,7 @@ export const HANDLERS: Record<string, Handler> = {
     const { ticket, ...patch } = a;
     return kodo.updateTicket(ticket as string, patch as Parameters<Kodo["updateTicket"]>[1], SOURCE);
   },
+  add_ticket_note: (a, { kodo }) => kodo.addTicketNote(req(a, "ticket"), req(a, "note"), SOURCE),
   move_ticket: (a, { kodo }) => kodo.moveTicket(req(a, "ticket"), { column: req(a, "column"), before: str(a, "before"), after: str(a, "after") }, SOURCE),
   link_tickets(a, { kodo }) {
     kodo.link(req(a, "from"), req(a, "to"), str(a, "kind") ?? "blocks", SOURCE);

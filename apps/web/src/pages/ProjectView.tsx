@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { ArrowLeft, FolderPlus, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ClipboardCopy, FolderPlus, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Board as BoardData, type Repo, type RepoStatus, type SecurityRow, type Ticket } from "../api";
 import { AddProject } from "../components/AddProject";
@@ -42,6 +42,7 @@ export function ProjectView() {
             <span className="label">{String(i + 1).padStart(2, "0")}</span> {label}
           </button>
         ))}
+        <CopyBrief projectId={projectId} />
       </nav>
       <section className="content">
         <p className="project-title" aria-hidden="true">{data?.name}</p>
@@ -54,6 +55,32 @@ export function ProjectView() {
         {data && tab === "repos" && <Repos project={data} />}
       </section>
     </div>
+  );
+}
+
+/**
+ * Kodo's handoff brief for this project, as Markdown on the clipboard: what
+ * another AI tool, or a new session, needs to carry on the work.
+ */
+function CopyBrief({ projectId }: { projectId: string }) {
+  const announce = useStore((s) => s.announce);
+  const [busy, setBusy] = useState(false);
+  const copy = async () => {
+    setBusy(true);
+    try {
+      const { markdown } = await api.get<{ markdown: string }>(`/projects/${projectId}/brief`);
+      await navigator.clipboard.writeText(markdown);
+      announce("Brief copied. Paste it into any AI tool to give it this project's context.");
+    } catch {
+      announce("The brief couldn't be copied.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="copy-brief" onClick={() => void copy()} disabled={busy} title="Copy this project's state as Markdown, for another AI tool or a new session">
+      <ClipboardCopy size={14} aria-hidden="true" /> Copy brief for AI
+    </button>
   );
 }
 

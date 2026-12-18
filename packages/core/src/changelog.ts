@@ -47,6 +47,18 @@ export const CHANGELOG: KodoChange[] = [
     changes: ["whats_new tells a connected AI what changed in Kodo and in the user's projects since its last visit, with suggested next steps."],
     tools: ["whats_new"],
   },
+  {
+    id: 5,
+    date: "2026-12-18",
+    title: "Keeping Kodo current while you work, and handing off",
+    changes: [
+      "project_for_folder finds the project for the folder you're working in.",
+      "get_brief gives a project's state in Markdown (in progress with notes, next, recent changes, todos) to read before starting and to hand to another tool.",
+      "add_ticket_note adds a dated progress note to a ticket. Leave one when you decide something, finish a step or stop with work left.",
+      "Kodo's Claude Code plugin keeps tickets and todos updated during the work; if you edited files without updating Kodo, you'll be asked once before finishing.",
+    ],
+    tools: ["project_for_folder", "get_brief", "add_ticket_note"],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

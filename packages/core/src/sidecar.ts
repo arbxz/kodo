@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { startApi } from "./api.js";
 import { Kodo } from "./kodo.js";
-import { dbFile } from "./paths.js";
+import fs from "node:fs";
+import path from "node:path";
+import { dataDir, dbFile } from "./paths.js";
 import { checkDue, DEFAULT_CHECK_SCHEDULE, type CheckSchedule } from "./schedule.js";
 
 /**
@@ -21,6 +23,16 @@ const api = await startApi(kodo, {
   mcp: process.env.KODO_MCP_SCRIPT ? { command: process.execPath, args: [process.env.KODO_MCP_SCRIPT] } : undefined,
 });
 process.stdout.write(`${JSON.stringify({ url: api.url, token: api.token })}\n`);
+// Where this install's MCP server is, for the Claude Code plugin's launcher
+// (plugin/scripts/kodo.mjs), which has no other way to find a Kodo that
+// isn't on a fixed path. Only the command line; no token, no data.
+if (process.env.KODO_MCP_SCRIPT) {
+  try {
+    fs.writeFileSync(path.join(dataDir(), "mcp.json"), `${JSON.stringify({ command: process.execPath, args: [process.env.KODO_MCP_SCRIPT] }, null, 2)}\n`);
+  } catch (err) {
+    process.stderr.write(`kodo: could not record the MCP server's path: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
+}
 
 let checking = false;
 /**

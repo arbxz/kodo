@@ -77,6 +77,10 @@ export const TOOLS: ToolDef[] = [
     priority,
     repo: { type: "string", maxLength: 200, description: "Only tickets scoped to this repo (id or name)." },
   }, ["project"]),
+  tool("project_for_folder", "Find a folder's project", "Which Kodo project a folder belongs to: pass the folder you are working in (your working directory). Projects with a repo the folder is inside come first (relation: inside); if none, projects with repos under it (relation: contains). An empty list means Kodo doesn't track it: offer add_project.", READ, {
+    path: { type: "string", maxLength: 4096, description: "A full path to the folder you are working in." },
+  }, ["path"]),
+  tool("get_brief", "Get a handoff brief", "A project's state in Markdown, for picking the work up: repos and their last check, what needs the user, tickets in progress with their bodies and notes, what's next, recent done, epics, the user's todos and ideas for it, and recent changes by the user and by AI. Read it before starting work on a project, and give it to the user when they want to move the work to another tool.", READ, { project }, ["project"]),
   tool("get_ticket", "Get a ticket", "One ticket with its body, epic, links and the repo and branch it is scoped to.", READ, { ticket }, ["ticket"]),
   tool("search", "Search", "Search open tickets, todos and ideas by text.", READ, {
     query: { type: "string", maxLength: 200, description: "Text to look for." },
@@ -124,6 +128,10 @@ export const TOOLS: ToolDef[] = [
     package: { type: "string", maxLength: 214, nullable: true, description: "Package name inside the ticket's repo, or null." },
     needs_you: { type: "boolean", description: "Set or clear the owner's needs-you flag." },
   }, ["ticket"]),
+  tool("add_ticket_note", "Add a note to a ticket", "Add a dated line under ## Notes in a ticket's body: progress, a decision and why, what's left or what blocked you. Notes are how the next session, or another AI tool, picks up where you stopped. One or two sentences; no secrets.", WRITE, {
+    ticket,
+    note: { type: "string", maxLength: 2000, description: "One or two sentences." },
+  }, ["ticket", "note"]),
   tool("move_ticket", "Move a ticket", "Move a ticket to a column, optionally before or after another ticket there. Moving into the last column is refused while a ticket that blocks it isn't done.", WRITE, {
     ticket,
     column,

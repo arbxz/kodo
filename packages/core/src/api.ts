@@ -65,6 +65,7 @@ export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null
     }),
     route("POST", "/projects/:id/move", ({ params, body }) => k.moveProject(params.id, { before: body.before as string | undefined, after: body.after as string | undefined, favorite: body.favorite as boolean | undefined }, SOURCE)),
     route("POST", "/projects/:id/opened", ({ params }) => k.markOpened(params.id)),
+    route("GET", "/projects/:id/brief", ({ params }) => k.brief(params.id)),
     route("POST", "/projects/:id/archive", ({ params, body }) => k.archiveProject(params.id, body.confirm === true, SOURCE)),
     route("POST", "/projects/:id/repos", ({ params, body }) => k.addRepos(params.id, (body.paths as string[]) ?? [], SOURCE)),
     route("DELETE", "/projects/:id/repos/:repo", ({ params }) => k.removeRepo(params.id, params.repo, SOURCE)),

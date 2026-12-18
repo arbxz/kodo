@@ -137,6 +137,15 @@ describe("loopback API", async () => {
     assert.deepEqual(list.json.find((p: { name: string }) => p.name !== "Fav").top, []);
   });
 
+  it("gives a project's handoff brief as Markdown", async () => {
+    const t = api.token;
+    const brief = await raw(api.port, { path: "/projects/fav/brief", token: t });
+    assert.equal(brief.status, 200);
+    assert.match(brief.json.markdown, /^# Fav \(FAV\): Kodo brief/);
+    assert.match(brief.json.markdown, /## Up next\n- FAV-1 Urgent \[high\]/);
+    assert.equal((await raw(api.port, { path: "/projects/fav/brief" })).status, 401, "needs the token");
+  });
+
   it("streams change events", async () => {
     const got = await new Promise<string>((resolve, reject) => {
       const req = http.get({ host: "127.0.0.1", port: api.port, path: `/events?token=${api.token}`, headers: { host: `127.0.0.1:${api.port}` } }, (res) => {

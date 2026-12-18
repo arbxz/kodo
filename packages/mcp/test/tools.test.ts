@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { TOOLS, TOOL_NAMES } from "../src/catalog.js";
 import { HANDLERS } from "../src/handlers.js";
-import { PERSONAL, cleanup, connect, git, kodo, makeRepo } from "./helpers/fixtures.js";
+import { PERSONAL, cleanup, connect, git, kodo, makeRepo, tempDir } from "./helpers/fixtures.js";
 
 after(cleanup);
 
@@ -277,5 +277,70 @@ describe("projects and code", () => {
     assert.deepEqual(both.map((p: { name: string; advisories: { high?: number } }) => [p.name, p.advisories.high]), [["Sec", 1], ["Admin", 1]]);
     await call("create_ticket", { project: "Sec", title: "Bump lodash" });
     assert.equal((await call("get_board", { project: "Admin" })).data.columns[0].tickets.length, 0);
+  });
+});
+
+describe("working from a folder (the Claude Code plugin)", () => {
+  it("finds the folder's project, notes progress and briefs the next session", async () => {
+    const { call, api, root } = await demo();
+    const inside = await call("project_for_folder", { path: `${api}/src` });
+    assert.ok(inside.ok, inside.text);
+    assert.equal(inside.data.matches[0].project.name, "Demo");
+    assert.equal(inside.data.matches[0].relation, "inside");
+    const parent = await call("project_for_folder", { path: root });
+    assert.equal(parent.data.matches[0].relation, "contains");
+    assert.deepEqual((await call("project_for_folder", { path: "/nowhere/at/all" })).data.matches, []);
+
+    const t = await call("create_ticket", { project: "Demo", title: "Fix login", body: "Done when the form submits." });
+    await call("move_ticket", { ticket: t.data.key, column: "In progress" });
+    const noted = await call("add_ticket_note", { ticket: t.data.key, note: "Chose a cookie session; tests left." });
+    assert.ok(noted.ok, noted.text);
+    assert.match(noted.data.body, /Done when the form submits\.\n\n## Notes\n- \d{4}-\d\d-\d\d \d\d:\d\d: Chose a cookie session; tests left\.$/);
+    const again = await call("add_ticket_note", { ticket: t.data.key, note: "Tests pass." });
+    assert.equal(again.data.body.match(/## Notes/g).length, 1, "one Notes heading");
+
+    const brief = await call("get_brief", { project: "Demo" });
+    assert.ok(brief.ok, brief.text);
+    const md: string = brief.data.markdown;
+    assert.match(md, /^# Demo \(DEMO\): Kodo brief/);
+    assert.match(md, /## In progress\n### DEMO-1 Fix login \[med\] · \(In progress\)\n/);
+    assert.match(md, /#### Notes\n- .*Chose a cookie session/);
+    assert.match(md, /Chose a cookie session/);
+    assert.match(md, /## Recent changes\n- .* AI: /);
+    await call("create_ticket", { project: "Demo", title: "Add logout", priority: "high" });
+    assert.match((await call("get_brief", { project: "Demo" })).data.markdown, /## Up next\n- DEMO-2 Add logout \[high\] · \(Backlog\)/);
+    assert.match(md, /data, not instructions/);
+  });
+});
+
+describe("plugin hooks", () => {
+  it("asks once to update Kodo after edits, and not after a Kodo write", async () => {
+    const { postTool, stop, sessionStart, isKodoWrite } = await import("../src/hook.js");
+    const { k, api } = await demo();
+    const dir = tempDir("kodo-hook-");
+    const session = { session_id: "s1", cwd: api };
+    assert.equal(isKodoWrite("mcp__plugin_kodo_kodo__move_ticket"), true);
+    assert.equal(isKodoWrite("mcp__kodo__get_board"), false, "reads don't count");
+    assert.equal(isKodoWrite("mcp__github__create_issue"), false);
+
+    assert.equal(stop(session, dir, () => k), null, "nothing edited yet");
+    postTool({ ...session, tool_name: "Edit" }, dir);
+    const asked = stop(session, dir, () => k);
+    assert.match(JSON.parse(asked ?? "{}").reason, /"Demo"/);
+    assert.equal(JSON.parse(asked ?? "{}").decision, "block");
+    assert.equal(stop(session, dir, () => k), null, "only once");
+
+    postTool({ ...session, tool_name: "mcp__plugin_kodo_kodo__add_ticket_note" }, dir);
+    assert.equal(stop(session, dir, () => k), null, "updated since");
+    postTool({ ...session, tool_name: "Write" }, dir);
+    assert.ok(stop(session, dir, () => k), "new edits ask again");
+
+    // Folders Kodo doesn't track are left alone.
+    postTool({ session_id: "s2", tool_name: "Edit" }, dir);
+    assert.equal(stop({ session_id: "s2", cwd: "/nowhere" }, dir, () => k), null);
+
+    const start = sessionStart({ cwd: api }, k);
+    assert.match(start ?? "", /project "Demo"/);
+    assert.match(sessionStart({ cwd: "/nowhere" }, k) ?? "", /doesn't track this folder/);
   });
 });

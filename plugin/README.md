@@ -1,0 +1,40 @@
+# Kodo for Claude Code
+
+This plugin makes Claude keep Kodo current while it works. Claude puts tasks on tickets, moves them as they progress, leaves notes, and updates the todos the work settles. You watch it all on Kodo's board. When you switch to another AI tool, Kodo's brief gives that tool the context.
+
+## What's in it
+
+| Part | What it does |
+|---|---|
+| `kodo` MCP server | Kodo's tools (tickets, todos, ideas, briefs). It runs this machine's Kodo, so it always matches your installed version. |
+| `kodo` skill | How to work with Kodo: find the folder's project, read the brief, one ticket per piece of work, move it, add notes, update todos. |
+| `/kodo:handoff` | Updates the tickets, then prints the brief to paste into another tool. |
+| Session start hook | Tells Claude which Kodo project the folder is and what's open. |
+| Stop hook | If Claude edited files and didn't update Kodo, it asks Claude once to do so before finishing. This only happens in folders Kodo tracks. |
+
+## Install
+
+Kodo must be installed and started once, either the desktop app or `pnpm start` in its folder. Each start records where Kodo's MCP server is (`mcp.json` in Kodo's data folder), and the plugin reads that.
+
+```
+/plugin marketplace add arbxz/kodo
+/plugin install kodo@kodo
+```
+
+The repository is private, so Claude Code needs your GitHub access (the `gh` sign-in or a git credential).
+
+If you added Kodo's MCP server by hand before (`claude mcp add kodo …`), remove it so the tools don't appear twice:
+
+```
+claude mcp remove kodo -s user
+```
+
+## Finding Kodo
+
+`scripts/kodo.mjs` starts the first one it finds:
+
+1. `KODO_MCP_SCRIPT`, a path to kodo-mcp's script.
+2. `mcp.json` in Kodo's data folder.
+3. `../packages/mcp/dist/bin.js`, when the plugin is loaded from a Kodo checkout (`claude --plugin-dir ./plugin`).
+
+The hooks keep a small per-session flag (whether files changed since Claude last wrote to Kodo) in the plugin's data folder. They never send anything anywhere.

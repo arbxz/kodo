@@ -34,7 +34,22 @@ uses `lighthouse` from your PATH (`npm install -g lighthouse`).
 The MCP server opens the same database as the app, so anything Claude changes shows on the page right away,
 marked as Claude's in **Activity**, where you can undo it.
 
-**Settings → Connect Claude** shows the exact command and config for your install, with copy buttons. By hand:
+**Claude Code: install the plugin.** It adds the MCP server, a skill that keeps tickets and todos current
+while Claude works, `/kodo:handoff`, and two hooks. At session start, Claude is told which project the folder is.
+Before finishing, it is asked once to update Kodo if it changed files without doing so. Start Kodo once, then:
+
+```
+/plugin marketplace add arbxz/kodo
+/plugin install kodo@kodo
+```
+
+See [plugin/README.md](plugin/README.md). Remove a hand-added `kodo` server (`claude mcp remove kodo -s user`) so
+the tools don't appear twice.
+
+**Handing off:** **Copy brief for AI** on a project page (or MCP `get_brief`) gives the project's state as Markdown,
+covering what's in progress with its notes, what's next, recent changes and todos. Paste it into any other AI tool.
+
+**Other clients:** **Settings → Connect Claude** shows the exact command and config for your install, with copy buttons. By hand:
 
 - **Claude Code:** `claude mcp add kodo -- node /full/path/to/kodo/packages/mcp/dist/bin.js`
 - **Claude Desktop:** Settings → Developer → Edit config, then add:
