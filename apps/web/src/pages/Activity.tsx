@@ -6,6 +6,13 @@ import { useData } from "../store";
 
 const FIELD: Record<string, string> = { column_id: "column", epic_id: "epic", repo_id: "repo", needs_you: "needs you" };
 
+/** A body change that only appended a ticket note (add_ticket_note); matches addedNote in packages/core/src/kodo.ts. */
+export function isNoteAdded(before: unknown, after: unknown): boolean {
+  if (typeof before !== "string" || typeof after !== "string") return false;
+  const old = before.trimEnd();
+  return after.startsWith(old) && /^(?:(?:\n\n)?## Notes)?\n- \d{4}-\d\d-\d\d \d\d:\d\d: [^\n]+$/.test(after.slice(old.length));
+}
+
 function describe(a: Entry): string {
   const after = (a.after ?? {}) as Record<string, unknown>;
   const before = (a.before ?? {}) as Record<string, unknown>;
@@ -18,6 +25,7 @@ function describe(a: Entry): string {
     .filter((k) => JSON.stringify(after[k]) !== JSON.stringify(before[k]) && !["position", "closed_at"].includes(k))
     .map((k) => FIELD[k] ?? k.replace(/_/g, " "));
   if (changed.length === 1 && changed[0] === "column") return `Moved ${a.entity}${name ? ` "${name}"` : ""}`;
+  if (a.entity === "ticket" && changed.length === 1 && changed[0] === "body" && isNoteAdded(before.body, after.body)) return `Added a note to ticket${name ? ` "${name}"` : ""}`;
   return `Changed ${a.entity}${name ? ` "${name}"` : ""}${changed.length ? `: ${changed.join(", ")}` : ""}`;
 }
 

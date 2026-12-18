@@ -665,6 +665,10 @@ export class Kodo {
       }
     })();
     if (after && after.archived_at) return `archived ${name(current ?? after)}`;
+    if (entity === "ticket" && before && after && Object.keys(after).length === 1) {
+      const note = addedNote(before.body, after.body);
+      if (note !== null) return `${name(current ?? after)}: note added${r.undone_at ? " (since undone)" : ""}`;
+    }
     const fields = Object.keys(after ?? {}).filter((f) => f !== "position" || Object.keys(after ?? {}).length === 1);
     const shown = fields.map((f) => {
       if (f === "column_id") {
@@ -1633,4 +1637,17 @@ function toSql(v: unknown): string | number | null {
   if (typeof v === "number" || typeof v === "string") return v;
   if (typeof v === "bigint") return Number(v);
   return JSON.stringify(v);
+}
+
+/**
+ * The note add_ticket_note appended, when a body change is exactly that: the
+ * old body, a "## Notes" heading if it had none, and one dated line. Else null.
+ * apps/web/src/pages/Activity.tsx repeats this test for the Activity page.
+ */
+export function addedNote(before: unknown, after: unknown): string | null {
+  if (typeof before !== "string" || typeof after !== "string") return null;
+  const old = before.trimEnd();
+  if (!after.startsWith(old)) return null;
+  const m = /^(?:(?:\n\n)?## Notes)?\n- \d{4}-\d\d-\d\d \d\d:\d\d: ([^\n]+)$/.exec(after.slice(old.length));
+  return m ? m[1] : null;
 }

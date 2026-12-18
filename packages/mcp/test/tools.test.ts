@@ -307,6 +307,7 @@ describe("working from a folder (the Claude Code plugin)", () => {
     assert.match(md, /#### Notes\n- .*Chose a cookie session/);
     assert.match(md, /Chose a cookie session/);
     assert.match(md, /## Recent changes\n- .* AI: /);
+    assert.match(md, /AI: DEMO-1 "Fix login": note added\n/, "a note reads as one, not as a body change");
     await call("create_ticket", { project: "Demo", title: "Add logout", priority: "high" });
     assert.match((await call("get_brief", { project: "Demo" })).data.markdown, /## Up next\n- DEMO-2 Add logout \[high\] · \(Backlog\)/);
     assert.match(md, /data, not instructions/);

@@ -462,3 +462,15 @@ describe("what's new for AI clients", () => {
     assert.equal(k.unseenCount().user_changes, 0);
   });
 });
+
+describe("addedNote", () => {
+  it("recognises a note appended by add_ticket_note, and nothing else", async () => {
+    const { addedNote } = await import("../src/kodo.js");
+    assert.equal(addedNote("Body", "Body\n\n## Notes\n- 2026-12-18 11:32: Did it."), "Did it.");
+    assert.equal(addedNote("", "## Notes\n- 2026-12-18 11:32: First."), "First.");
+    assert.equal(addedNote("Body\n\n## Notes\n- 2026-12-18 11:32: A.", "Body\n\n## Notes\n- 2026-12-18 11:32: A.\n- 2026-12-18 12:00: B."), "B.");
+    assert.equal(addedNote("Body", "Body rewritten"), null);
+    assert.equal(addedNote("Body", "Other\n\n## Notes\n- 2026-12-18 11:32: x"), null);
+    assert.equal(addedNote(undefined, "x"), null);
+  });
+});
