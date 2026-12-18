@@ -1,7 +1,6 @@
 import { Bot, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { subscribe } from "./api";
-import { Mark } from "./components/ui";
 import { Activity } from "./pages/Activity";
 import { Ideas } from "./pages/Ideas";
 import { Projects } from "./pages/Projects";
@@ -80,7 +79,7 @@ export function App() {
       </a>
       <header className="topbar" data-window-titlebar>
         <div className="brand">
-          <Mark /> KODO
+          <img className="logo" src="/logo.png" alt="" width="28" height="28" /> KODO
         </div>
         <nav className="nav" aria-label="Main">
           {NAV.map(([id, label]) => (
