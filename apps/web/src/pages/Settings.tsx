@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useStore } from "../store";
 import { Browse } from "../components/Browse";
-import { ErrorLine, Scroller } from "../components/ui";
+import { ErrorLine } from "../components/ui";
 import { Transfer } from "../components/Transfer";
 
 interface McpLaunch {
@@ -59,7 +59,7 @@ export function Settings() {
   }
 
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
+    <div className="page">
       <div className="page-head">
         <h1>Settings</h1>
       </div>
@@ -98,16 +98,12 @@ export function Settings() {
           {!mcp && " Use the full path to packages/mcp/dist/bin.js in your Kodo folder."}
         </p>
         <h4 className="label">Claude Code: run in a terminal</h4>
-        <Scroller label="Claude Code command">
-          <pre className="mono code-block">{codeCommand(mcp ?? FALLBACK)}</pre>
-        </Scroller>
+        <pre className="mono code-block">{codeCommand(mcp ?? FALLBACK)}</pre>
         <div className="row">
           <Copy text={codeCommand(mcp ?? FALLBACK)} what="Command" />
         </div>
         <h4 className="label">Claude Desktop: Settings → Developer → Edit config</h4>
-        <Scroller label="Claude Desktop config">
-          <pre className="mono code-block">{desktopConfig(mcp ?? FALLBACK)}</pre>
-        </Scroller>
+        <pre className="mono code-block">{desktopConfig(mcp ?? FALLBACK)}</pre>
         <div className="row">
           <Copy text={desktopConfig(mcp ?? FALLBACK)} what="Config" />
         </div>

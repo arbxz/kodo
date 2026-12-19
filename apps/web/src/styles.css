@@ -294,7 +294,8 @@ a.tag:hover { text-decoration: underline; }
   .mark { forced-color-adjust: none; }
   .card.selected { outline-color: Highlight; }
 }
-.code-block { background: var(--panel-2); border: 1px solid var(--line-strong); padding: 12px; margin: 0; width: max-content; min-width: 100%; }
+/* Commands and config wrap so the whole thing reads without scrolling sideways (paths break anywhere). */
+.code-block { background: var(--panel-2); border: 1px solid var(--line-strong); padding: 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .todo-form { flex-wrap: wrap; }
 .todo-form input[type="text"] { flex: 1 1 220px; }
 .todo-form select { width: auto; flex: 0 1 180px; }
