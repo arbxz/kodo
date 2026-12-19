@@ -10,6 +10,7 @@ export function describeReport(r: ImportReport): string[] {
   const here = r.projects.already_here + r.already_here;
   if (here) lines.push(`${here} item(s) were already here and were left as they are.`);
   for (const n of r.projects.renamed) lines.push(`"${n.from}" is already a project here, so it comes in as "${n.to}".`);
+  for (const n of r.projects.prefixes) lines.push(`${n.from} is already a ticket prefix here, so ${n.project}'s tickets become ${n.to}-1, ${n.to}-2 and so on.`);
   for (const m of r.repos.missing) lines.push(`Repo ${m.name} (${m.path}): ${m.reason}. Its tickets keep no repo.`);
   if (r.repos.missing.length && r.repos.missing_parent) lines.push(`If those repos are in another folder here, run again with --from ${r.repos.missing_parent} --to <that folder>.`);
   return lines;

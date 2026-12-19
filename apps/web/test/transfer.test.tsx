@@ -4,7 +4,7 @@ import { ImportPreview, summary, type ImportReport } from "../src/components/Tra
 
 const report = (over: Partial<ImportReport> = {}): ImportReport => ({
   dry_run: true,
-  projects: { added: 2, already_here: 0, renamed: [] },
+  projects: { added: 2, already_here: 0, renamed: [], prefixes: [] },
   epics: 1, tickets: 14, links: 2, todos: 1, ideas: 3, sites: 0, site_runs: 0, already_here: 0,
   repos: { linked: [], missing: [], missing_parent: null },
   ...over,
@@ -21,12 +21,13 @@ describe("import preview", () => {
     render(
       <ImportPreview
         report={report({
-          projects: { added: 1, already_here: 0, renamed: [{ from: "Shop", to: "Shop (imported)" }] },
+          projects: { added: 1, already_here: 0, renamed: [{ from: "Shop", to: "Shop (imported)" }], prefixes: [{ project: "Shop (imported)", from: "SHOP", to: "SHOP2" }] },
           repos: { linked: [], missing: [{ name: "shop", path: "/Users/a/code/shop", reason: "not found on this computer" }], missing_parent: "/Users/a/code" },
         })}
       />,
     );
     expect(screen.getByText(/was already here, so this one comes in as Shop \(imported\)/)).toBeVisible();
+    expect(screen.getByText(/tickets become SHOP2-1/)).toBeVisible();
     expect(screen.getByText(/1 repo not found here/)).toBeVisible();
     expect(screen.getByText("/Users/a/code/shop")).toBeVisible();
   });

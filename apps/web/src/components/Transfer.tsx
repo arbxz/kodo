@@ -8,7 +8,7 @@ import { ErrorLine } from "./ui";
 /** What the core's import says it did, or would do on a dry run. */
 export interface ImportReport {
   dry_run: boolean;
-  projects: { added: number; already_here: number; renamed: { from: string; to: string }[] };
+  projects: { added: number; already_here: number; renamed: { from: string; to: string }[]; prefixes: { project: string; from: string; to: string }[] };
   epics: number; tickets: number; links: number; todos: number; ideas: number; sites: number; site_runs: number;
   already_here: number;
   repos: { linked: { name: string; path: string }[]; missing: { name: string; path: string; reason: string }[]; missing_parent: string | null };
@@ -37,6 +37,11 @@ export function ImportPreview({ report }: { report: ImportReport }) {
       {report.projects.renamed.map((n) => (
         <p key={n.from} className="dim">
           A project called {n.from} was already here, so this one {report.dry_run ? "comes" : "came"} in as {n.to}.
+        </p>
+      ))}
+      {report.projects.prefixes.map((n) => (
+        <p key={n.project} className="dim">
+          {n.from} is another project's ticket prefix here, so {n.project}'s tickets {report.dry_run ? "become" : "became"} {n.to}-1, {n.to}-2 and so on.
         </p>
       ))}
       {report.repos.linked.length > 0 && <p className="dim">{count(report.repos.linked.length, "repo")} found on this computer.</p>}

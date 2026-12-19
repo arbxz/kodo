@@ -40,7 +40,7 @@ const TABLES = {
     table: "ticket",
     cols: {
       id: "text", project_id: "text", number: "int", title: "text", body: ["text", ""], column_id: "text", epic_id: "text?", priority: ["text", "med"],
-      repo_id: "text?", branch: "text?", package: "text?", needs_you: ["int", 0], position: "text", created_at: "text", closed_at: "text?", archived_at: "text?",
+      repo_id: "text?", branch: "text?", package: "text?", needs_you: ["int", 0], source_ref: "text?", position: "text", created_at: "text", closed_at: "text?", archived_at: "text?",
     },
   },
   ticket_links: { table: "ticket_link", cols: { from_id: "text", to_id: "text", kind: "text" } },
@@ -73,7 +73,11 @@ export interface Remap { from: string; to: string }
 
 export interface ImportReport {
   dry_run: boolean;
-  projects: { added: number; already_here: number; renamed: { from: string; to: string }[] };
+  projects: {
+    added: number; already_here: number; renamed: { from: string; to: string }[];
+    /** Ticket keys stay unique: a prefix another project here has gets a digit (SHOP → SHOP2). */
+    prefixes: { project: string; from: string; to: string }[];
+  };
   epics: number; tickets: number; links: number; todos: number; ideas: number; sites: number; site_runs: number;
   /** Rows of todos, ideas and the rest that were already here. */
   already_here: number;
@@ -199,6 +203,8 @@ export interface ImportContext {
   allowedPath: (p: string) => Promise<string>;
   /** Log one created row in the activity log, so undo can archive it. */
   record: (entity: "project" | "todo" | "idea", id: string, after: Row) => void;
+  /** The prefix itself if no project has it, else the same with a digit. */
+  freePrefix: (prefix: string) => string;
 }
 
 /**
@@ -212,7 +218,7 @@ export async function importData(ctx: ImportContext, input: unknown, opts: { dry
   const has = (table: string, id: string) => Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id));
   const report: ImportReport = {
     dry_run: Boolean(opts.dryRun),
-    projects: { added: 0, already_here: 0, renamed: [] },
+    projects: { added: 0, already_here: 0, renamed: [], prefixes: [] },
     epics: 0, tickets: 0, links: 0, todos: 0, ideas: 0, sites: 0, site_runs: 0, already_here: 0,
     repos: { linked: [], missing: [], missing_parent: null },
   };
@@ -283,8 +289,10 @@ function writeAll(
       slug = `${p.slug}-imported${n === 1 ? "" : `-${n}`}`;
     }
     if (name !== p.name) report.projects.renamed.push({ from: String(p.name), to: name });
+    const prefix = ctx.freePrefix(String(p.prefix));
+    if (prefix !== p.prefix) report.projects.prefixes.push({ project: name, from: String(p.prefix), to: prefix });
     last = between(last, null);
-    insert(db, "project", { ...p, name, slug, position: last });
+    insert(db, "project", { ...p, name, slug, prefix, position: last });
     newProjects.add(String(p.id));
     report.projects.added++;
   }

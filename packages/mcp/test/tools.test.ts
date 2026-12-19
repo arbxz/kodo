@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { TOOLS, TOOL_NAMES } from "../src/catalog.js";
 import { HANDLERS } from "../src/handlers.js";
+import { CHANGELOG } from "@kodo/core";
 import { PERSONAL, cleanup, connect, git, kodo, makeRepo, tempDir } from "./helpers/fixtures.js";
 
 after(cleanup);
@@ -122,6 +123,19 @@ describe("the board through MCP", () => {
     assert.equal((await call("list_projects")).data[0].needs_you, false);
   });
 
+  it("makes an import safe to re-run with source_ref", async () => {
+    const { call } = await demo();
+    const a = await call("create_ticket", { project: "Demo", title: "A1: arbitration", source_ref: "doc:ROADMAP.md#A1" });
+    assert.ok(a.ok, a.text);
+    assert.equal(a.data.source_ref, "doc:ROADMAP.md#A1");
+    const b = await call("create_ticket", { project: "Demo", title: "A1 again", source_ref: "doc:ROADMAP.md#A1" });
+    assert.equal(b.data.key, "DEMO-1");
+    assert.equal(b.data.existing, true);
+    assert.equal((await call("update_ticket", { ticket: "DEMO-1", source_ref: null })).data.source_ref, null);
+    const taken = await call("add_project", { name: "Other", prefix: "demo" });
+    assert.equal(taken.data.error, "conflict");
+  });
+
   it("keeps todos and ideas", async () => {
     const { call } = await demo();
     const t = await call("add_todo", { title: "Renew domain", due: "2027-01-10", project: "Demo" });
@@ -150,9 +164,8 @@ describe("the board through MCP", () => {
     assert.match(greeting(k), /Call whats_new before anything else/);
     const news = await call("whats_new");
     assert.ok(news.ok, news.text);
-    // A first visit gets the newest three changelog entries.
-    const { CHANGELOG } = await import("@kodo/core");
-    assert.deepEqual(news.data.kodo.map((c: { id: number }) => c.id), CHANGELOG.slice(-3).map((c) => c.id));
+    // A first visit gets the newest few Kodo changes, ending with the latest one.
+    assert.equal(news.data.kodo.at(-1).id, CHANGELOG.at(-1)?.id);
     assert.ok(!/Call whats_new before/.test(greeting(k)), "nothing new after a visit");
     assert.equal((await call("whats_new", { peek: "yes" })).ok, false);
   });

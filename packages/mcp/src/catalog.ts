@@ -44,6 +44,7 @@ const ticket: Field = { type: "string", maxLength: 80, description: "A ticket's 
 const column: Field = { type: "string", maxLength: 80, description: "A column's name (case-insensitive) or id." };
 const confirm: Field = { type: "boolean", description: "Must be true. Archived items are hidden, kept 30 days, and undo brings them back." };
 const priority: Field = { type: "string", enum: ["low", "med", "high"], description: "Ticket priority." };
+const sourceRef: Field = { type: "string", maxLength: 300, description: "Where the work came from, as a stable key: a doc section (doc:ROADMAP.md#A1), an issue or PR (github:owner/repo#12), a branch (git:repo/branch). Give it when importing: a second create with the same source_ref returns the open ticket made the first time (existing: true) instead of a duplicate." };
 const path: Field = { type: "string", maxLength: 1000, description: "A full path to a folder; ~ is the home folder. It must be inside a folder the user allowed in Kodo's settings." };
 
 function tool(name: string, title: string, description: string, annotations: ToolDef["annotations"], properties: Record<string, Field> = {}, required: string[] = []): ToolDef {
@@ -105,7 +106,7 @@ export const TOOLS: ToolDef[] = [
   }),
 
   // ----- tickets and epics -----
-  tool("create_ticket", "Create a ticket", "Create a ticket in a project, in the first column unless one is named.", WRITE, {
+  tool("create_ticket", "Create a ticket", "Create a ticket in a project, in the first column unless one is named. With source_ref, creating twice is safe: the open ticket with that ref comes back with existing: true and nothing changes.", WRITE, {
     project,
     title: { type: "string", maxLength: 200, description: "One line." },
     body: { type: "string", maxLength: 20000, description: "Markdown." },
@@ -116,6 +117,7 @@ export const TOOLS: ToolDef[] = [
     branch: { type: "string", maxLength: 250, description: "The branch the work is on." },
     package: { type: "string", maxLength: 214, description: "One package inside the repo (a monorepo workspace member), by its package.json name. Needs repo." },
     needs_you: { type: "boolean", description: "Flag it for the owner's attention. Only when the owner asked, or something truly needs their decision." },
+    source_ref: sourceRef,
   }, ["project", "title"]),
   tool("update_ticket", "Update a ticket", "Change a ticket's title, body, epic, priority, repo or branch. Pass null to clear epic, repo or branch.", WRITE, {
     ticket,
@@ -127,6 +129,7 @@ export const TOOLS: ToolDef[] = [
     branch: { type: "string", maxLength: 250, nullable: true, description: "Branch, or null." },
     package: { type: "string", maxLength: 214, nullable: true, description: "Package name inside the ticket's repo, or null." },
     needs_you: { type: "boolean", description: "Set or clear the owner's needs-you flag." },
+    source_ref: { ...sourceRef, nullable: true, description: "Where the work came from (see create_ticket), or null to clear it. Refused if another open ticket in the project has it." },
   }, ["ticket"]),
   tool("add_ticket_note", "Add a note to a ticket", "Add a dated line under ## Notes in a ticket's body: progress, a decision and why, what's left or what blocked you. Notes are how the next session, or another AI tool, picks up where you stopped. One or two sentences; no secrets.", WRITE, {
     ticket,
@@ -197,7 +200,7 @@ export const TOOLS: ToolDef[] = [
   tool("find_repos", "Find repos in a folder", "List git repos under a folder (it must be allowed in Kodo's settings), with the projects each is already in.", READ, { path }, ["path"]),
   tool("add_project", "Add a project", "Create a project from one or more repo folders. A repo can be in several projects (a shared backend, say); its git state and advisories are shared.", WRITE, {
     name: { type: "string", maxLength: 80, description: "Project name." },
-    prefix: { type: "string", maxLength: 6, description: "Ticket key prefix, up to 6 letters or digits. Default from the name." },
+    prefix: { type: "string", maxLength: 6, description: "Ticket key prefix, up to 6 letters or digits, not used by another project. Default from the name, with a digit added if another project has it." },
     repos: { type: "array", items: { type: "string", maxLength: 1000 }, maxItems: 50, description: "Repo folder paths." },
   }, ["name"]),
   tool("add_repos", "Add repos to a project", "Add repo folders to an existing project.", WRITE, {

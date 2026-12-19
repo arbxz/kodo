@@ -119,9 +119,13 @@ describe("export and import", () => {
     const { k, root } = await filled();
     const { k: other } = kodo({ allowedFolders: [root] });
     await other.createProject({ name: "Shop" }, "ui");
+    other.createTicket({ project: "shop", title: "Here first" }, "ui");
     const report = await other.importData(viaFile(k), {}, "ui");
     assert.deepEqual(report.projects.renamed, [{ from: "Shop", to: "Shop (imported)" }]);
     assert.deepEqual(other.listProjects().map((p) => p.name), ["Shop", "Shop (imported)"]);
+    // Its tickets get keys of their own.
+    assert.deepEqual(report.projects.prefixes, [{ project: "Shop (imported)", from: "SHOP", to: "SHOP2" }]);
+    assert.equal(other.ticket("SHOP2-1").title, "Pay with card");
   });
 
   it("logs each imported project, so undo archives it", async () => {
