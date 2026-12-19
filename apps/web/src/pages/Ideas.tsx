@@ -20,7 +20,7 @@ export function Ideas() {
 
   const allTags = [...new Set((data ?? []).flatMap((i) => i.tags))].sort();
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
+    <div className="page">
       <div className="page-head">
         <h1>Ideas</h1>
       </div>
