@@ -48,6 +48,8 @@ export interface Ticket {
   package: string | null;
   /** Set by hand: this ticket needs the owner's attention. */
   needs_you: number;
+  /** Where the ticket came from (a doc section, an issue, a branch); one open ticket per ref in a project. */
+  source_ref: string | null;
   position: string; created_at: string; closed_at: string | null; archived_at: string | null;
 }
 export interface TicketView extends Ticket { key: string; blocked_by: string[]; blocks: string[]; relates: string[] }
@@ -793,7 +795,7 @@ export class Kodo {
     const slug = slugify(name);
     if (!slug) throw new KodoError("invalid", "A project name needs letters or digits.");
     if (this.db.prepare("SELECT 1 FROM project WHERE slug = ?").get(slug)) throw new KodoError("conflict", `A project called ${name} already exists.`);
-    const prefix = (input.prefix ?? name).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "T";
+    const prefix = this.freePrefix(input.prefix, name);
     const roots = await this.checkRepoPaths(input.repoPaths ?? []);
     const id = randomUUID();
     tx(this.db, () => {
@@ -804,6 +806,28 @@ export class Kodo {
       this.record(source, "project", id, null, this.row("project", id));
     });
     return this.project(id);
+  }
+
+  /**
+   * A ticket key names one ticket only while every project has its own
+   * prefix. An asked-for prefix that's taken is refused; one made from the
+   * name gets a digit until it's free (BAZART, BAZAR2, BAZAR3, ...).
+   */
+  private freePrefix(asked: string | undefined, name: string): string {
+    const clean = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    const taken = (pre: string) => this.db.prepare("SELECT 1 FROM project WHERE prefix = ?").get(pre) !== undefined;
+    if (asked !== undefined) {
+      const pre = clean(asked);
+      if (!pre) throw new KodoError("invalid", "A prefix needs letters or digits.", { field: "prefix" });
+      if (taken(pre)) throw new KodoError("conflict", `Another project already uses the prefix ${pre}. Pick another one.`, { field: "prefix" });
+      return pre;
+    }
+    const base = clean(name) || "T";
+    if (!taken(base)) return base;
+    for (let n = 2; ; n++) {
+      const pre = base.slice(0, 6 - String(n).length) + n;
+      if (!taken(pre)) return pre;
+    }
   }
 
   async addRepos(projectRef: string, repoPaths: string[], source: Source): Promise<Repo[]> {
@@ -924,7 +948,19 @@ export class Kodo {
     let t = this.db.prepare("SELECT * FROM ticket WHERE id = ?").get(ref) as unknown as Ticket | undefined;
     if (!t) {
       const m = /^([A-Za-z0-9]+)-(\d+)$/.exec(String(ref).trim());
-      if (m) t = this.db.prepare("SELECT t.* FROM ticket t JOIN project p ON p.id = t.project_id WHERE p.prefix = ? AND t.number = ?").get(m[1].toUpperCase(), Number(m[2])) as unknown as Ticket | undefined;
+      if (m) {
+        let found = this.db.prepare("SELECT t.*, p.archived_at AS project_archived_at FROM ticket t JOIN project p ON p.id = t.project_id WHERE p.prefix = ? AND t.number = ?").all(m[1].toUpperCase(), Number(m[2])) as unknown as (Ticket & { project_archived_at: string | null })[];
+        // Projects made before prefixes were kept unique can share one. An archived project gives way to a live
+        // one; otherwise never guess which ticket was meant.
+        if (found.length > 1 && found.some((f) => f.project_archived_at === null)) found = found.filter((f) => f.project_archived_at === null);
+        if (found.length > 1) {
+          throw new KodoError("conflict", `${String(ref).trim().toUpperCase()} names a ticket in ${found.length} projects that share a prefix. Use the ticket's id instead.`, { ids: found.map((f) => f.id) });
+        }
+        if (found[0]) {
+          const { project_archived_at: _, ...row } = found[0];
+          t = row as Ticket;
+        }
+      }
     }
     if (!t) throw notFound("ticket", ref);
     return t;
@@ -966,10 +1002,16 @@ export class Kodo {
   }
 
   createTicket(
-    input: { project: string; title: string; body?: string; column?: string; epic?: string; priority?: string; repo?: string; branch?: string; package?: string; needs_you?: boolean },
+    input: { project: string; title: string; body?: string; column?: string; epic?: string; priority?: string; repo?: string; branch?: string; package?: string; needs_you?: boolean; source_ref?: string },
     source: Source,
-  ): TicketView {
+  ): TicketView & { existing?: true } {
     const p = this.project(input.project);
+    const ref = optText(input.source_ref, "source_ref", 300)?.trim() || null;
+    if (ref) {
+      // An import run twice must not file the same work twice: the open ticket for this ref comes back unchanged.
+      const had = this.db.prepare("SELECT id FROM ticket WHERE project_id = ? AND source_ref = ? AND archived_at IS NULL").get(p.id, ref) as { id: string } | undefined;
+      if (had) return { ...this.view(this.ticket(had.id)), existing: true };
+    }
     const col = input.column ? this.resolveColumn(p.id, input.column) : this.columns(p.id)[0];
     const id = randomUUID();
     tx(this.db, () => {
@@ -977,7 +1019,7 @@ export class Kodo {
       this.db.prepare("UPDATE project SET next_number = ? WHERE id = ?").run(n + 1, p.id);
       const last = this.db.prepare("SELECT max(position) AS m FROM ticket WHERE column_id = ?").get(col.id) as { m: string | null };
       this.db
-        .prepare("INSERT INTO ticket (id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, package, needs_you, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .prepare("INSERT INTO ticket (id, project_id, number, title, body, column_id, epic_id, priority, repo_id, branch, package, needs_you, source_ref, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(
           id, p.id, n, text(input.title, "title", 200), optText(input.body, "body", 20000) ?? "", col.id,
           input.epic ? this.ownEpic(p.id, input.epic) : null,
@@ -986,6 +1028,7 @@ export class Kodo {
           optText(input.branch, "branch", 250) ?? null,
           input.package === undefined ? null : packageName(input.package, input.repo),
           input.needs_you === undefined ? 0 : flag(input.needs_you, "needs_you"),
+          ref,
           between(last.m, null), this.stamp(),
         );
       this.record(source, "ticket", id, null, this.row("ticket", id));
@@ -995,7 +1038,7 @@ export class Kodo {
 
   updateTicket(
     ref: string,
-    patch: { title?: string; body?: string; epic?: string | null; priority?: string; repo?: string | null; branch?: string | null; package?: string | null; needs_you?: boolean },
+    patch: { title?: string; body?: string; epic?: string | null; priority?: string; repo?: string | null; branch?: string | null; package?: string | null; needs_you?: boolean; source_ref?: string | null },
     source: Source,
   ): TicketView {
     const t = this.ticket(ref);
@@ -1011,6 +1054,13 @@ export class Kodo {
     if (patch.package !== undefined) next.package = patch.package === null ? null : packageName(patch.package, repoAfter ?? undefined);
     else if (patch.repo === null && t.package) next.package = null;
     if (patch.needs_you !== undefined) next.needs_you = flag(patch.needs_you, "needs_you");
+    if (patch.source_ref !== undefined) {
+      const ref = patch.source_ref === null ? null : optText(patch.source_ref, "source_ref", 300)?.trim() || null;
+      if (ref && this.db.prepare("SELECT 1 FROM ticket WHERE project_id = ? AND source_ref = ? AND archived_at IS NULL AND id != ?").get(t.project_id, ref, t.id)) {
+        throw new KodoError("conflict", `Another open ticket in this project already has the source ${ref}.`, { field: "source_ref" });
+      }
+      next.source_ref = ref;
+    }
     this.update("ticket", t.id, next, source);
     return this.view(this.ticket(t.id));
   }

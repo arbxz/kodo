@@ -68,6 +68,17 @@ export const CHANGELOG: KodoChange[] = [
     ],
     tools: ["project_for_folder"],
   },
+  {
+    id: 7,
+    date: "2026-12-19",
+    title: "Safe imports and one prefix per project",
+    changes: [
+      "create_ticket takes source_ref, where the work came from (a doc section, an issue, a branch). Creating again with the same ref returns the open ticket from before, marked existing: true, so an import can be re-run without duplicates. update_ticket can set or clear it.",
+      "New projects get a prefix no other project has (a digit is added when the name's prefix is taken), and an asked-for prefix that's taken is refused.",
+      "A ticket key that matches tickets in several live projects (older projects can share a prefix) is refused with their ids instead of picking one; an archived project gives way to a live one.",
+    ],
+    tools: ["create_ticket (source_ref)", "update_ticket (source_ref)", "add_project (prefix)"],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

@@ -474,3 +474,55 @@ describe("addedNote", () => {
     assert.equal(addedNote(undefined, "x"), null);
   });
 });
+
+describe("imports and prefixes", async () => {
+  const { k } = kodo();
+  await k.createProject({ name: "Bazart monorepo" }, "ui");
+
+  it("returns the open ticket for a source_ref instead of filing it twice", () => {
+    const first = k.createTicket({ project: "bazart-monorepo", title: "Land the a11y fixes", source_ref: " git:bazart/kern-sandbox " }, "claude");
+    assert.equal(first.source_ref, "git:bazart/kern-sandbox");
+    assert.equal(first.existing, undefined);
+    const again = k.createTicket({ project: "bazart-monorepo", title: "Land the a11y fixes, reworded", source_ref: "git:bazart/kern-sandbox" }, "claude");
+    assert.equal(again.id, first.id);
+    assert.equal(again.existing, true);
+    assert.equal(again.title, "Land the a11y fixes");
+    assert.equal(k.board("bazart-monorepo").columns.flatMap((c) => c.tickets).length, 1);
+  });
+
+  it("files a new ticket for a ref once the old one is archived, and never matches an empty ref", () => {
+    const t = k.createTicket({ project: "bazart-monorepo", title: "Old", source_ref: "doc:ROADMAP.md#A1" }, "claude");
+    k.archiveTicket(t.id, true, "ui");
+    assert.notEqual(k.createTicket({ project: "bazart-monorepo", title: "New", source_ref: "doc:ROADMAP.md#A1" }, "claude").id, t.id);
+    const blank = k.createTicket({ project: "bazart-monorepo", title: "No ref", source_ref: "  " }, "claude");
+    assert.equal(blank.source_ref, null);
+    assert.notEqual(k.createTicket({ project: "bazart-monorepo", title: "No ref either", source_ref: "" }, "claude").id, blank.id);
+  });
+
+  it("refuses to give a second open ticket the same ref, and can clear one", () => {
+    const a = k.createTicket({ project: "bazart-monorepo", title: "A", source_ref: "github:arbxz/bazart#4" }, "claude");
+    const b = k.createTicket({ project: "bazart-monorepo", title: "B" }, "claude");
+    assert.equal(code(() => k.updateTicket(b.id, { source_ref: "github:arbxz/bazart#4" }, "claude")), "conflict");
+    assert.equal(k.updateTicket(a.id, { source_ref: null }, "claude").source_ref, null);
+    assert.equal(k.updateTicket(b.id, { source_ref: "github:arbxz/bazart#4" }, "claude").source_ref, "github:arbxz/bazart#4");
+  });
+
+  it("keeps prefixes unique: a digit for a derived one, a refusal for an asked-for one", async () => {
+    const twin = await k.createProject({ name: "Bazart CI fix" }, "ui");
+    assert.equal(twin.prefix, "BAZAR2");
+    assert.equal((await k.createProject({ name: "Bazart three" }, "ui")).prefix, "BAZAR3");
+    assert.equal(await codeAsync(() => k.createProject({ name: "Other", prefix: "bazart" }, "ui")), "conflict");
+    assert.equal(await codeAsync(() => k.createProject({ name: "Blank", prefix: "--" }, "ui")), "invalid");
+  });
+
+  it("refuses a key that older projects with a shared prefix both answer to", async () => {
+    const old = await k.createProject({ name: "Legacy twin" }, "ui");
+    k.db.prepare("UPDATE project SET prefix = 'BAZART' WHERE id = ?").run(old.id);
+    const mine = k.createTicket({ project: old.id, title: "Mine" }, "ui");
+    assert.equal(mine.key, "BAZART-1");
+    assert.equal(code(() => k.ticket("BAZART-1")), "conflict");
+    assert.equal(k.ticket(mine.id).title, "Mine");
+    k.db.prepare("UPDATE project SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), old.id);
+    assert.notEqual(k.ticket("BAZART-1").id, mine.id, "an archived project gives way to the live one");
+  });
+});

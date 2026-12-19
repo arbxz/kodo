@@ -161,7 +161,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   create_ticket: (a, { kodo }) =>
     kodo.createTicket(
-      { project: req(a, "project"), title: req(a, "title"), body: str(a, "body"), column: str(a, "column"), epic: str(a, "epic"), priority: str(a, "priority"), repo: str(a, "repo"), branch: str(a, "branch"), package: str(a, "package"), needs_you: a.needs_you as boolean | undefined },
+      { project: req(a, "project"), title: req(a, "title"), body: str(a, "body"), column: str(a, "column"), epic: str(a, "epic"), priority: str(a, "priority"), repo: str(a, "repo"), branch: str(a, "branch"), package: str(a, "package"), needs_you: a.needs_you as boolean | undefined, source_ref: str(a, "source_ref") },
       SOURCE,
     ),
   update_ticket(a, { kodo }) {

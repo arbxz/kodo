@@ -169,6 +169,12 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE project ADD COLUMN position TEXT;
   `,
+  // 6: a ticket can name where it came from (a roadmap section, an issue, a
+  // branch), so an import that runs twice finds the ticket it made before.
+  `
+  ALTER TABLE ticket ADD COLUMN source_ref TEXT;
+  CREATE INDEX ticket_by_source_ref ON ticket (project_id, source_ref);
+  `,
 ];
 
 export function openDb(file: string): Db {
