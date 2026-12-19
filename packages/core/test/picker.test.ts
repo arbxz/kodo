@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { pickFolder, pickerCommand } from "../src/picker.js";
+import { pickFile, pickFolder, pickerCommand } from "../src/picker.js";
 
 it("uses each platform's own chooser, with nothing from the request in the command", () => {
   assert.equal(pickerCommand("darwin")?.cmd, "osascript");
@@ -20,4 +20,11 @@ it("opens one chooser at a time", async () => {
   await assert.rejects(pickFolder("darwin", async () => ({ code: 0, stdout: "/b" })), /already open/);
   release();
   assert.equal(await first, "/a");
+});
+
+it("has a file chooser for JSON exports too", async () => {
+  assert.match(pickerCommand("darwin", "file")!.args.join(" "), /choose file .*json/);
+  assert.match(pickerCommand("win32", "file")!.args.join(" "), /OpenFileDialog/);
+  assert.ok(pickerCommand("linux", "file")!.args.includes("--file-filter=*.json"));
+  assert.equal(await pickFile("darwin", async () => ({ code: 0, stdout: "/Users/me/kodo.json\n" })), "/Users/me/kodo.json");
 });

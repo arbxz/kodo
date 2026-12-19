@@ -9,8 +9,15 @@ import fs from "node:fs";
  *
  * `kodo-mcp hook <event>` runs one of the Claude Code plugin's hooks instead
  * (see hook.ts). It loads only what the hook needs, so edits stay fast.
+ *
+ * `kodo-mcp export > kodo.json` and `kodo-mcp import kodo.json [--dry-run]
+ * [--from <old folder> --to <new folder>]` move Kodo's data between installs,
+ * the same as Settings → Move your data in the app.
  */
-if (process.argv[2] === "hook") {
+if (process.argv[2] === "export" || process.argv[2] === "import") {
+  const { runTransfer } = await import("./transfer-cli.js");
+  process.exitCode = await runTransfer(process.argv.slice(2));
+} else if (process.argv[2] === "hook") {
   const { runHook } = await import("./hook.js");
   await runHook(process.argv[3] ?? "", async () => {
     const { Kodo, dbFile } = await import("@kodo/core");

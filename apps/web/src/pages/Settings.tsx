@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useStore } from "../store";
 import { Browse } from "../components/Browse";
 import { ErrorLine, Scroller } from "../components/ui";
+import { Transfer } from "../components/Transfer";
 
 interface McpLaunch {
   command: string;
@@ -31,7 +32,7 @@ function Copy({ text, what }: { text: string; what: string }) {
   );
 }
 
-/** Allowed folders, and how to connect Claude. */
+/** Allowed folders, how to connect Claude, and moving data to another computer. */
 export function Settings() {
   const [folders, setFolders] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -110,6 +111,8 @@ export function Settings() {
         <div className="row">
           <Copy text={desktopConfig(mcp ?? FALLBACK)} what="Config" />
         </div>
+
+        <Transfer />
       </div>
     </div>
   );

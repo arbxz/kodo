@@ -65,3 +65,18 @@ or "note an idea: graph view of blockers", or "check the site health of Demo".
 
 Data lives in `~/Library/Application Support/Kodo` on macOS, `%APPDATA%\Kodo` on Windows and
 `~/.local/share/kodo` on Linux. Set `KODO_DATA_DIR` to put it somewhere else, using the same value for both the app and the MCP server.
+
+## Move to another computer
+
+**Settings → Move your data** saves everything you made (projects, boards, tickets, todos, ideas, sites and their
+Lighthouse history) to one JSON file, and imports such a file on the other side. Advisories, checks and the activity log
+stay behind; Kodo works them out again. An import adds to what's there and skips anything it already has, so running it
+twice is harmless, and it shows what the file holds before changing anything.
+
+Repos are found again through the allowed folders. If they sit somewhere else on the new computer, give the old and new
+folder in the import and Kodo maps the paths (macOS ↔ Windows works). From a terminal:
+
+```sh
+node packages/mcp/dist/bin.js export > kodo.json
+node packages/mcp/dist/bin.js import kodo.json --dry-run --from /Users/me/projects --to 'C:\code'
+```

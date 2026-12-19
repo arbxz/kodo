@@ -212,3 +212,60 @@ describe("folder chooser", async () => {
     assert.deepEqual(r.json, { path: "/Users/me/code" });
   });
 });
+
+describe("export and import over the API", async () => {
+  const { k } = kodo();
+  const api = await startApi(k);
+  after(() => api.close());
+
+  it("exports to JSON and imports a file over 1 MB, checking first with a dry run", async () => {
+    await k.createProject({ name: "Big" }, "ui");
+    for (let i = 0; i < 80; i++) k.createTicket({ project: "big", title: `Long notes ${i}`, body: "x".repeat(19_000) }, "ui");
+    const file = (await raw(api.port, { path: "/export", token: api.token })).json;
+    assert.equal(file.kodo_export, 1);
+
+    const { k: other } = kodo();
+    const api2 = await startApi(other);
+    try {
+      const dry = await raw(api2.port, { method: "POST", path: "/import", token: api2.token, body: { data: file, dry_run: true } });
+      assert.equal(dry.status, 200);
+      assert.equal(dry.json.tickets, 80);
+      assert.equal(other.listProjects().length, 0);
+      const done = await raw(api2.port, { method: "POST", path: "/import", token: api2.token, body: { data: file } });
+      assert.equal(done.json.projects.added, 1);
+      assert.equal(other.ticket("BIG-80").body.length, 19_000);
+      assert.equal((await raw(api2.port, { method: "POST", path: "/import", token: api2.token, body: { data: file, wipe: true } })).status, 400);
+      // Other routes keep the 1 MB cap.
+      assert.equal((await raw(api2.port, { method: "POST", path: "/ideas", token: api2.token, body: { text: "x".repeat(1_100_000) } })).status, 400);
+    } finally {
+      await api2.close();
+    }
+  });
+});
+
+describe("saving and reading export files", async () => {
+  const { k, root } = kodo();
+  const api = await startApi(k, { pickFile: async () => "/chosen/kodo.json" });
+  after(() => api.close());
+
+  it("saves into a chosen folder without replacing a file, and imports from a path", async () => {
+    await k.createProject({ name: "Saved" }, "ui");
+    const first = await raw(api.port, { method: "POST", path: "/export", token: api.token, body: { folder: root } });
+    const second = await raw(api.port, { method: "POST", path: "/export", token: api.token, body: { folder: root } });
+    assert.match(first.json.path, /kodo-export-\d{4}-\d\d-\d\d\.json$/);
+    assert.match(second.json.path, /-2\.json$/);
+    assert.equal((await raw(api.port, { method: "POST", path: "/export", token: api.token, body: { folder: `${root}/missing` } })).status, 404);
+
+    const { k: other } = kodo();
+    const api2 = await startApi(other);
+    try {
+      const dry = await raw(api2.port, { method: "POST", path: "/import", token: api2.token, body: { path: first.json.path, dry_run: true } });
+      assert.equal(dry.json.projects.added, 1);
+      assert.equal((await raw(api2.port, { method: "POST", path: "/import", token: api2.token, body: { path: `${root}/none.json` } })).status, 404);
+      assert.equal((await raw(api2.port, { method: "POST", path: "/import", token: api2.token, body: {} })).status, 400);
+    } finally {
+      await api2.close();
+    }
+    assert.deepEqual((await raw(api.port, { method: "POST", path: "/pick-file", token: api.token })).json, { path: "/chosen/kodo.json" });
+  });
+});

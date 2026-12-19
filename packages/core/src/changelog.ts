@@ -68,6 +68,15 @@ export const CHANGELOG: KodoChange[] = [
     ],
     tools: ["project_for_folder"],
   },
+  {
+    id: 7,
+    date: "2026-12-19",
+    title: "Moving Kodo to another computer",
+    changes: [
+      "Kodo's data can move between installs: Settings → Move your data exports one JSON file and imports it on the other side, or run `kodo-mcp export > kodo.json` and `kodo-mcp import kodo.json --dry-run` in a terminal. No MCP tool does this; point the user there.",
+      "An import adds to what's there and skips what it already has. Repos are found again through the allowed folders; if they live elsewhere on the new computer, `--from <old folder> --to <new folder>` (or the fields in Settings) maps them.",
+    ],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

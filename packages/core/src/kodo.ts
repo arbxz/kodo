@@ -29,6 +29,7 @@ import { KodoError, notFound } from "./errors.js";
 import { between, spread } from "./position.js";
 import { readCommits, sanitizeText, type SafeCommit } from "./sanitize.js";
 import { CHANGELOG, LATEST_CHANGE, type KodoChange } from "./changelog.js";
+import { exportData, importData, type ImportReport, type KodoExport } from "./transfer.js";
 
 export type Source = "ui" | "claude";
 export type Priority = "low" | "med" | "high";
@@ -1504,6 +1505,29 @@ export class Kodo {
       )
       .all() as Row[];
     return rows.filter((r) => isDue(r.last_at ? String(r.last_at) : null)).map((r) => this.site(String(r.id)));
+  }
+
+  // ---------- moving data between installs ----------
+
+  /** Everything the user made, as one JSON-ready object (see transfer.ts). */
+  exportData(): KodoExport {
+    return exportData(this.db, this.stamp());
+  }
+
+  /**
+   * Add an export's contents. Rows already here are skipped; each new
+   * project, todo and idea is logged, so undo archives it.
+   */
+  async importData(input: unknown, opts: { dryRun?: boolean; remap?: unknown }, source: Source): Promise<ImportReport> {
+    return importData(
+      {
+        db: this.db,
+        allowedPath: (p) => this.allowedPath(p),
+        record: (entity, id, after) => this.record(source, entity, id, null, after),
+      },
+      input,
+      opts,
+    );
   }
 
   // ---------- internals ----------

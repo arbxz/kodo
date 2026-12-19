@@ -16,8 +16,23 @@ const run: Runner = (cmd, args) =>
   });
 
 const PROMPT = "Choose a folder for Kodo";
+const FILE_PROMPT = "Choose a Kodo export file";
 
-export function pickerCommand(platform: NodeJS.Platform): { cmd: string; args: string[] } | null {
+/** The chooser for a folder, or for one JSON file (an export to import). */
+export function pickerCommand(platform: NodeJS.Platform, kind: "folder" | "file" = "folder"): { cmd: string; args: string[] } | null {
+  if (kind === "file") {
+    if (platform === "darwin") return { cmd: "osascript", args: ["-e", "tell me to activate", "-e", `POSIX path of (choose file with prompt "${FILE_PROMPT}" of type {"json", "public.json"})`] };
+    if (platform === "win32") {
+      const ps =
+        "Add-Type -AssemblyName System.Windows.Forms;" +
+        "$d = New-Object System.Windows.Forms.OpenFileDialog;" +
+        `$d.Title = '${FILE_PROMPT}';` +
+        "$d.Filter = 'Kodo export (*.json)|*.json';" +
+        "if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true})) -eq 'OK') { $d.FileName } else { exit 1 }";
+      return { cmd: "powershell.exe", args: ["-NoProfile", "-STA", "-Command", ps] };
+    }
+    return { cmd: "zenity", args: ["--file-selection", "--file-filter=*.json", `--title=${FILE_PROMPT}`] };
+  }
   if (platform === "darwin") {
     return { cmd: "osascript", args: ["-e", "tell me to activate", "-e", `POSIX path of (choose folder with prompt "${PROMPT}")`] };
   }
@@ -35,7 +50,15 @@ export function pickerCommand(platform: NodeJS.Platform): { cmd: string; args: s
 let busy = false;
 
 export async function pickFolder(platform: NodeJS.Platform = process.platform, runner: Runner = run): Promise<string | null> {
-  const c = pickerCommand(platform);
+  return pick("folder", platform, runner);
+}
+
+export async function pickFile(platform: NodeJS.Platform = process.platform, runner: Runner = run): Promise<string | null> {
+  return pick("file", platform, runner);
+}
+
+async function pick(kind: "folder" | "file", platform: NodeJS.Platform, runner: Runner): Promise<string | null> {
+  const c = pickerCommand(platform, kind);
   if (!c) return null;
   if (busy) throw Object.assign(new Error("A folder chooser is already open."), { kodo: "conflict" });
   busy = true;

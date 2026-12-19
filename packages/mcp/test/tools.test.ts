@@ -150,7 +150,9 @@ describe("the board through MCP", () => {
     assert.match(greeting(k), /Call whats_new before anything else/);
     const news = await call("whats_new");
     assert.ok(news.ok, news.text);
-    assert.ok(news.data.kodo.some((c: { tools?: string[] }) => c.tools?.includes("whats_new")));
+    // A first visit gets the newest three changelog entries.
+    const { CHANGELOG } = await import("@kodo/core");
+    assert.deepEqual(news.data.kodo.map((c: { id: number }) => c.id), CHANGELOG.slice(-3).map((c) => c.id));
     assert.ok(!/Call whats_new before/.test(greeting(k)), "nothing new after a visit");
     assert.equal((await call("whats_new", { peek: "yes" })).ok, false);
   });

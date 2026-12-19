@@ -1,16 +1,18 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { KodoError } from "./errors.js";
-import { pickFolder } from "./picker.js";
+import { pickFile, pickFolder } from "./picker.js";
+import { MAX_IMPORT_BYTES } from "./transfer.js";
 import type { ChangeEvent, Kodo, Source } from "./kodo.js";
 
 /**
  * The desktop app's API. Loopback only, a fresh bearer token per launch, and
  * the Host header must name this server, which stops other local pages and
- * DNS-rebinding from reaching it. Bodies are JSON, capped at 1 MB.
+ * DNS-rebinding from reaching it. Bodies are JSON, capped at 1 MB (an import, 64 MB).
  */
 export interface ApiServer {
   url: string;
@@ -20,15 +22,15 @@ export interface ApiServer {
 }
 
 type Handler = (ctx: { params: Record<string, string>; query: URLSearchParams; body: Record<string, unknown> }) => unknown | Promise<unknown>;
-interface Route { method: string; pattern: RegExp; keys: string[]; handler: Handler }
+interface Route { method: string; pattern: RegExp; keys: string[]; handler: Handler; maxBody: number }
 
 const MAX_BODY = 1024 * 1024;
 const SOURCE: Source = "ui";
 
-function route(method: string, path: string, handler: Handler): Route {
+function route(method: string, path: string, handler: Handler, maxBody = MAX_BODY): Route {
   const keys: string[] = [];
   const pattern = new RegExp("^" + path.replace(/:([a-z]+)/g, (_, k: string) => (keys.push(k), "([^/]+)")) + "$");
-  return { method, pattern, keys, handler };
+  return { method, pattern, keys, handler, maxBody };
 }
 
 function s(v: unknown): string {
@@ -41,7 +43,54 @@ export interface McpLaunch {
   args: string[];
 }
 
-export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null>; mcp?: McpLaunch } = {}): Route[] {
+/** Turn a chooser's failure into the message the UI shows. */
+async function chooser(open: () => Promise<string | null>): Promise<{ path: string | null }> {
+  try {
+    return { path: await open() };
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & { kodo?: string };
+    if (e.kodo === "conflict") throw new KodoError("conflict", e.message);
+    throw new KodoError("invalid", e.code === "ENOENT" ? "No file chooser is available on this system; type the path instead." : "The chooser didn't open; type the path instead.");
+  }
+}
+
+/**
+ * Write an export into a folder the person chose, as kodo-export-<date>.json.
+ * It never replaces a file: a second export that day gets -2, -3 and so on.
+ */
+async function saveExport(k: Kodo, folder: string): Promise<{ path: string }> {
+  if (!folder.trim()) throw new KodoError("invalid", "Choose a folder to save the export in.");
+  const dir = path.resolve(folder.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
+  const stat = await fs.stat(dir).catch(() => null);
+  if (!stat?.isDirectory()) throw new KodoError("not_found", `${folder} is not a folder.`, { path: folder });
+  const data = JSON.stringify(k.exportData(), null, 2) + "\n";
+  const day = new Date().toISOString().slice(0, 10);
+  for (let n = 1; n < 100; n++) {
+    const file = path.join(dir, `kodo-export-${day}${n === 1 ? "" : `-${n}`}.json`);
+    try {
+      await fs.writeFile(file, data, { flag: "wx" });
+      return { path: file };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw new KodoError("invalid", `Couldn't write to ${folder}.`, { path: folder });
+    }
+  }
+  throw new KodoError("conflict", `Too many exports in ${folder} today.`);
+}
+
+/** Read an export file the person chose. */
+async function readExport(file: string): Promise<unknown> {
+  const p = path.resolve(file.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
+  const stat = await fs.stat(p).catch(() => null);
+  if (!stat?.isFile()) throw new KodoError("not_found", `${file} is not a file.`, { path: file });
+  if (stat.size > MAX_IMPORT_BYTES) throw new KodoError("invalid", `${file} is over ${MAX_IMPORT_BYTES / 1024 / 1024} MB.`);
+  try {
+    return JSON.parse(await fs.readFile(p, "utf8"));
+  } catch {
+    throw new KodoError("invalid", `${file} isn't a JSON file.`);
+  }
+}
+
+export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null>; pickFile?: () => Promise<string | null>; mcp?: McpLaunch } = {}): Route[] {
   return [
     route("GET", "/connect", () => ({ mcp: opts.mcp ?? null })),
     route("GET", "/projects", () =>
@@ -101,15 +150,24 @@ export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null
     route("GET", "/activity", ({ query }) => k.listActivity(Number(query.get("limit") ?? 50))),
     route("POST", "/activity/:id/undo", ({ params }) => k.undo(Number(params.id), SOURCE)),
     // Opens the native folder chooser on this machine; the person picks, nothing is read.
-    route("POST", "/pick-folder", async () => {
-      try {
-        return { path: await (opts.pickFolder ?? pickFolder)() };
-      } catch (err) {
-        const e = err as NodeJS.ErrnoException & { kodo?: string };
-        if (e.kodo === "conflict") throw new KodoError("conflict", e.message);
-        throw new KodoError("invalid", e.code === "ENOENT" ? "No folder chooser is available on this system; type the path instead." : "The folder chooser didn't open; type the path instead.");
-      }
-    }),
+    route("POST", "/pick-folder", () => chooser(() => (opts.pickFolder ?? pickFolder)())),
+    route("POST", "/pick-file", () => chooser(() => (opts.pickFile ?? pickFile)())),
+    // Moving data to another install: the export is a download, the import adds to what's here.
+    // The app saves into a folder the person picks, since the desktop webview has no downloads.
+    route("GET", "/export", () => k.exportData()),
+    route("POST", "/export", ({ body }) => saveExport(k, s(body.folder))),
+    route(
+      "POST",
+      "/import",
+      async ({ body }) => {
+        const extra = Object.keys(body).filter((f) => !["data", "path", "dry_run", "remap"].includes(f));
+        if (extra.length) throw new KodoError("unknown_field", `Unknown field: ${extra.join(", ")}.`);
+        if ((body.data === undefined) === (body.path === undefined)) throw new KodoError("invalid", "Send the export as data, or the path of its file.");
+        const data = body.path !== undefined ? await readExport(s(body.path)) : body.data;
+        return k.importData(data, { dryRun: body.dry_run === true, remap: body.remap }, SOURCE);
+      },
+      MAX_IMPORT_BYTES,
+    ),
     route("GET", "/settings/folders", () => k.getSetting<string[]>("allowed_folders", [])),
     route("PUT", "/settings/folders", ({ body }) => {
       if (!Array.isArray(body.folders)) throw new KodoError("invalid", "folders must be a list of paths.");
@@ -129,12 +187,12 @@ function send(res: http.ServerResponse, status: number, data: unknown): void {
   res.end(body);
 }
 
-async function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(req: http.IncomingMessage, max: number): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) throw new KodoError("invalid", "Request body is over 1 MB.");
+    if (size > max) throw new KodoError("invalid", `Request body is over ${Math.round(max / 1024 / 1024)} MB.`);
     chunks.push(chunk as Buffer);
   }
   if (!size) return {};
@@ -194,7 +252,7 @@ async function serveStatic(res: http.ServerResponse, webDir: string, pathname: s
 
 export async function startApi(
   k: Kodo,
-  opts: { port?: number; token?: string; origin?: string; webDir?: string; pickFolder?: () => Promise<string | null>; mcp?: McpLaunch } = {},
+  opts: { port?: number; token?: string; origin?: string; webDir?: string; pickFolder?: () => Promise<string | null>; pickFile?: () => Promise<string | null>; mcp?: McpLaunch } = {},
 ): Promise<ApiServer> {
   const token = opts.token ?? randomBytes(32).toString("base64url");
   const table = routes(k, opts);
@@ -240,7 +298,7 @@ export async function startApi(
       if (!m) continue;
       try {
         const params = Object.fromEntries(r.keys.map((key, i) => [key, decodeURIComponent(m[i + 1])]));
-        const body = req.method === "GET" ? {} : await readBody(req);
+        const body = req.method === "GET" ? {} : await readBody(req, r.maxBody);
         return send(res, 200, await r.handler({ params, query: url.searchParams, body }));
       } catch (err) {
         if (err instanceof KodoError) return send(res, STATUS[err.code] ?? 400, { error: err.code, message: err.message, details: err.details });
