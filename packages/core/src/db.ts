@@ -175,6 +175,32 @@ const MIGRATIONS: string[] = [
   ALTER TABLE ticket ADD COLUMN source_ref TEXT;
   CREATE INDEX ticket_by_source_ref ON ticket (project_id, source_ref);
   `,
+  // 7: which AI clients are connected over MCP and what they call (mcp-log.ts).
+  `
+  CREATE TABLE mcp_session (
+    id TEXT PRIMARY KEY,
+    client TEXT NOT NULL,
+    version TEXT,
+    started_at TEXT NOT NULL,
+    seen_at TEXT NOT NULL,
+    ended_at TEXT,
+    calls INTEGER NOT NULL DEFAULT 0,
+    last_call_at TEXT
+  );
+  CREATE TABLE mcp_call (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES mcp_session(id),
+    tool TEXT NOT NULL,
+    title TEXT NOT NULL,
+    target TEXT,
+    quiet_write INTEGER NOT NULL DEFAULT 0,
+    at TEXT NOT NULL,
+    finished_at TEXT,
+    duration_ms INTEGER,
+    error TEXT
+  );
+  CREATE INDEX mcp_call_by_session ON mcp_call (session_id);
+  `,
 ];
 
 export function openDb(file: string): Db {

@@ -76,8 +76,11 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 /* In the desktop app the top bar is the window's title bar (apps/desktop/src-tauri/src/chrome.js):
    the caption buttons span its height, and an unfocused window steps back. */
 .topbar { --window-caption-height: 48px; }
-:root[data-window-blurred] .topbar .brand, :root[data-window-blurred] .topbar .live { opacity: 0.45; }
+:root[data-window-blurred] .topbar .brand, :root[data-window-blurred] .topbar .live, :root[data-window-blurred] .topbar .ai-chip { opacity: 0.45; }
 .live { display: flex; align-items: center; gap: 6px; padding: 0 16px; border-left: 1px solid var(--line); flex: none; }
+.ai-chip { border: 0; border-left: 1px solid var(--line); min-height: 100%; padding: 0 16px; flex: 0 1 auto; min-width: 0; max-width: 260px; color: var(--text-dim); font-weight: 400; }
+.ai-chip.on { color: var(--text); }
+.ai-chip .ai-text { overflow: hidden; text-overflow: ellipsis; }
 .main { overflow: hidden; min-height: 0; }
 .page { height: 100%; overflow: auto; padding: 24px; }
 .page-head { display: flex; align-items: end; justify-content: space-between; gap: 12px 16px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -193,6 +196,16 @@ td.num { white-space: nowrap; font-family: var(--font-mono); font-variant-numeri
 .list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .list li p { white-space: pre-wrap; }
 
+/* ---------- AI connection ---------- */
+.connection { border: 1px solid var(--line-strong); background: var(--panel-2); padding: 16px; margin-bottom: 28px; display: flex; flex-direction: column; gap: 12px; }
+.connection .group-head { margin: 0; }
+.connection .client { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.connection .client b { font-size: 16px; overflow-wrap: anywhere; }
+.connection .list li { padding: 8px 0; }
+.connection .list .mono { font-size: 12px; }
+.connection .none { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.connection > button { align-self: flex-start; }
+
 /* ---------- dialog ---------- */
 .dialog-wrap { position: fixed; inset: 0; background: rgba(40, 40, 40, 0.2); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 20; }
 .dialog { background: var(--bg); border: 1px solid var(--text); box-shadow: var(--shadow); width: 560px; max-width: calc(100% - 32px); max-height: calc(100% - 64px); overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
@@ -255,6 +268,8 @@ details > summary { cursor: pointer; font-family: var(--font-mono); font-size: 1
   .brand { padding: 0 12px; font-size: 16px; }
   .nav button { padding: 0 12px; }
   .live { padding: 0 12px; }
+  .ai-chip { padding: 0 12px; flex: none; }
+  .ai-chip .ai-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .live-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .page { padding: 16px; }
   .page-head h1 { font-size: 19px; }

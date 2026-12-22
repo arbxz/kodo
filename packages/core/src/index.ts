@@ -1,5 +1,6 @@
 export * from "./kodo.js";
 export { CHANGELOG, LATEST_CHANGE, type KodoChange } from "./changelog.js";
+export { HEARTBEAT_MS, STALE_MS, McpLog, type McpCall, type McpCallStart, type McpCallState, type McpClient, type McpSession, type McpStatus } from "./mcp-log.js";
 export * from "./errors.js";
 export { between, spread } from "./position.js";
 export { sanitizeText, parseCommits, readCommits, commitLogArgs, COMMIT_FORMAT, IDENTITY_PLACEHOLDERS, type SafeCommit } from "./sanitize.js";

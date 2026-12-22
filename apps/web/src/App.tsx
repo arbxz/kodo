@@ -1,6 +1,7 @@
 import { Bot, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { subscribe } from "./api";
+import { ConnectionChip } from "./components/Connection";
 import { Activity } from "./pages/Activity";
 import { Ideas } from "./pages/Ideas";
 import { Projects } from "./pages/Projects";
@@ -89,6 +90,7 @@ export function App() {
           ))}
         </nav>
         <span className="spacer" />
+        <ConnectionChip />
         <span className="live label" title="Changes, including Claude's, appear as they happen" role="status">
           <span className="mark" style={{ background: live ? "var(--accent)" : "var(--line)" }} aria-hidden="true" /> <span className="live-text">{live ? "Live" : "Offline"}</span>
         </span>

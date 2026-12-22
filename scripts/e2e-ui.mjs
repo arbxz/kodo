@@ -23,6 +23,9 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
+const mcpRequire = createRequire(path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "packages/mcp/package.json"));
+const { Client } = await import(mcpRequire.resolve("@modelcontextprotocol/sdk/client/index.js"));
+const { StdioClientTransport } = await import(mcpRequire.resolve("@modelcontextprotocol/sdk/client/stdio.js"));
 const AXE = require.resolve("axe-core/axe.min.js");
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -288,6 +291,33 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
     await page.getByRole("heading", { name: p, exact: true }).waitFor();
     await axe(page, `${label} ${p.toLowerCase()}`);
   }
+
+  // An AI client connects, calls tools and leaves; the page follows without a reload.
+  const chip = page.locator(".ai-chip");
+  if (/No AI connected/i.test(await chip.innerText())) ok("the top bar says no AI is connected");
+  else fail(`with no client the top bar says "${await chip.innerText()}"`);
+  const client = new Client({ name: "claude-code", version: "2.1.0" });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: ["--no-warnings=ExperimentalWarning", path.join(root, "packages/mcp/dist/bin.js")], env: { ...process.env, KODO_DATA_DIR: path.join(tmp, "data") }, stderr: "inherit" }));
+  await chip.getByText("Claude Code connected").waitFor({ state: "attached", timeout: 5000 }).then(
+    () => ok("the top bar names the client when it connects"),
+    () => fail("the top bar did not show the connected client"),
+  );
+  await client.callTool({ name: "list_projects", arguments: {} });
+  await client.callTool({ name: "get_ticket", arguments: { ticket: "BILL-99" } });
+  await page.waitForTimeout(1000);
+  if (await page.locator(".toast").count()) fail("a read by the client claims a record changed");
+  else ok("reads by the client raise no toast");
+  await chip.click();
+  await page.locator(".connection").getByText("BILL-99").first().waitFor({ timeout: 5000 }).catch(() => {});
+  const panel = (await page.locator(".connection").innerText()).replace(/\s+/g, " ");
+  if (/Connected/i.test(panel) && /Get a ticket BILL-99/.test(panel) && /Failed: not found/i.test(panel) && /List projects/.test(panel)) ok("Activity lists the client's calls and how they ended");
+  else fail(`the connection panel reads "${panel}"`);
+  await axe(page, `${label} activity with a client connected`);
+  await client.close();
+  await page.getByText("No AI is connected.").waitFor({ timeout: 5000 }).then(
+    () => ok("the client shows as gone after it disconnects"),
+    () => fail("the client still shows as connected after it left"),
+  );
 
   await nav(page, "Projects");
   await page.getByRole("button", { name: "Billing platform", exact: true }).click();

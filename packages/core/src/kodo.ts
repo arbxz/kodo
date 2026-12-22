@@ -28,6 +28,7 @@ import { openDb, tx, type Db } from "./db.js";
 import { KodoError, notFound } from "./errors.js";
 import { between, spread } from "./position.js";
 import { readCommits, sanitizeText, type SafeCommit } from "./sanitize.js";
+import { McpLog } from "./mcp-log.js";
 import { CHANGELOG, LATEST_CHANGE, type KodoChange } from "./changelog.js";
 import { exportData, importData, type ImportReport, type KodoExport } from "./transfer.js";
 
@@ -177,6 +178,8 @@ const TABLES: Record<string, string> = {
 export class Kodo {
   readonly db: Db;
   readonly events = new EventEmitter();
+  /** Connected AI clients and their tool calls. */
+  readonly mcp: McpLog;
   private readonly collect: Collectors;
   private readonly now: () => Date;
   /** Activity ids this connection wrote, so the watcher doesn't announce them twice. */
@@ -186,6 +189,7 @@ export class Kodo {
     this.db = openDb(opts.dbFile);
     this.seedProjectPositions();
     this.now = opts.now ?? (() => new Date());
+    this.mcp = new McpLog(this.db, this.now);
     this.collect = {
       gitStatus: (root, o) => collectGitStatus(root, o),
       ci: (repo, branch) => collectCi(repo, branch),
@@ -203,6 +207,7 @@ export class Kodo {
 
   close(): void {
     this.stopWatching?.();
+    this.mcp.endAll();
     this.db.close();
   }
 
@@ -213,8 +218,9 @@ export class Kodo {
    * server runs in Claude's process and the desktop sidecar in Kodo's, so
    * the board learns of Claude's edits here: each new activity row becomes a
    * change event, and a commit with no activity row (an audit) becomes an
-   * "external" one. PRAGMA data_version moves only on other connections'
-   * commits, so an idle poll costs one tiny query.
+   * "external" one. A client connecting, leaving or calling a tool is an "mcp"
+   * event, which is about the connection and not the board's data. PRAGMA data_version moves only on other connections'
+   * commits, so an idle poll costs a few tiny queries.
    */
   watchExternal(intervalMs = 400): () => void {
     this.stopWatching?.();
@@ -222,10 +228,15 @@ export class Kodo {
     const maxId = () => (this.db.prepare("SELECT coalesce(max(id), 0) AS m FROM activity").get() as { m: number }).m;
     let seenVersion = version();
     let seenId = maxId();
+    const pollMcp = this.mcp.watcher();
     const tick = () => {
       if (!this.db.isOpen) return;
-      const v = version();
-      const rows = this.db.prepare("SELECT id, entity, entity_id, source FROM activity WHERE id > ? ORDER BY id").all(seenId) as Row[];
+      // One read transaction, so a commit that lands between these reads is seen by all of them or none.
+      const { rows, mcp, v } = this.snapshot(() => ({
+        rows: this.db.prepare("SELECT id, entity, entity_id, source FROM activity WHERE id > ? ORDER BY id").all(seenId) as Row[],
+        mcp: pollMcp(),
+        v: version(),
+      }));
       let announced = false;
       for (const r of rows) {
         const id = Number(r.id);
@@ -234,7 +245,9 @@ export class Kodo {
         announced = true;
         this.events.emit("change", { entity: String(r.entity), id: String(r.entity_id), source: r.source as Source } satisfies ChangeEvent);
       }
-      if (v !== seenVersion && !announced) this.events.emit("change", { entity: "external", id: "", source: "claude" } satisfies ChangeEvent);
+      if (mcp.changed) this.events.emit("change", { entity: "mcp", id: "", source: "claude" } satisfies ChangeEvent);
+      // Heartbeats and the call log move data_version too; only a commit they don't explain is an external change.
+      if (!announced && (mcp.refresh || (v !== seenVersion && !mcp.wrote))) this.events.emit("change", { entity: "external", id: "", source: "claude" } satisfies ChangeEvent);
       seenVersion = v;
     };
     const timer = setInterval(tick, intervalMs);
@@ -244,6 +257,15 @@ export class Kodo {
       this.stopWatching = null;
     };
     return this.stopWatching;
+  }
+
+  private snapshot<T>(read: () => T): T {
+    this.db.exec("BEGIN");
+    try {
+      return read();
+    } finally {
+      this.db.exec("COMMIT");
+    }
   }
 
   private stamp(): string {

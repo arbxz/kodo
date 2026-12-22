@@ -93,6 +93,8 @@ async function readExport(file: string): Promise<unknown> {
 export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null>; pickFile?: () => Promise<string | null>; mcp?: McpLaunch } = {}): Route[] {
   return [
     route("GET", "/connect", () => ({ mcp: opts.mcp ?? null })),
+    // Which AI clients are connected right now, and their latest tool calls.
+    route("GET", "/mcp", ({ query }) => k.mcp.status(Number(query.get("limit") ?? 50))),
     route("GET", "/projects", () =>
       k.listProjects().map((p) => ({
         ...p,

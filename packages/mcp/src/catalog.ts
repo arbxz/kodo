@@ -237,3 +237,6 @@ export const TOOLS: ToolDef[] = [
 ];
 
 export const TOOL_NAMES = TOOLS.map((t) => t.name);
+
+/** Tools that store results without an activity row, so the app refreshes when they finish. */
+export const QUIET_WRITES = new Set(["run_audit", "run_site_check"]);

@@ -55,6 +55,8 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 
 - `whats_new` shall return Kodo's changelog entries the client hasn't seen, the user's own edits in the app since its last call (Claude's own left out), new critical or high advisories, and suggested next steps naming a tool; it then counts as seen unless `peek`. The server's greeting says when something is new. *(core + mcp tests)*
 
+- While a client is connected the app shall name it in the top bar, and list its calls (tool, what it was about, how it ended) as they happen; within seconds of it leaving, or 90 seconds after it is killed, it shall show as gone. Note text, bodies, URLs and results shall not be kept in that list, and a read shall not be announced as a change. *(core + mcp tests, `pnpm e2e`, `pnpm e2e:ui`)*
+
 ## 7. Desktop UI
 - Every page, dialog and drawer shall pass axe's WCAG 2.0/2.1 A and AA rules at desktop (1440) and phone (390) widths. *(`pnpm e2e:ui`)*
 - Every interactive element shall be reachable by keyboard with a visible 2px vermilion focus ring. *(`pnpm e2e:ui` focus check)*

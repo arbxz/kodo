@@ -32,7 +32,8 @@ uses `lighthouse` from your PATH (`npm install -g lighthouse`).
 ## Connect Claude
 
 The MCP server opens the same database as the app, so anything Claude changes shows on the page right away,
-marked as Claude's in **Activity**, where you can undo it.
+marked as Claude's in **Activity**, where you can undo it. The top bar says whether an AI is connected, and **Activity**
+lists what it is calling as it happens.
 
 **Claude Code: install the plugin.** It adds the MCP server, a skill that keeps tickets and todos current
 while Claude works, `/kodo:handoff`, and two hooks. At session start, Claude is told which project the folder is.

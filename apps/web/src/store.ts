@@ -11,6 +11,8 @@ interface State {
   tab: Tab;
   /** Bumped on every change event, so views refetch. */
   version: number;
+  /** Bumped when an AI client connects, leaves or calls a tool. The board's data is unchanged, so only the connection views reload. */
+  mcpVersion: number;
   live: boolean;
   /** The last change Claude made, shown as a toast. */
   claude: ChangeEvent | null;
@@ -29,11 +31,12 @@ export const useStore = create<State>((set) => ({
   projectId: null,
   tab: "board",
   version: 0,
+  mcpVersion: 0,
   live: false,
   claude: null,
   go: (page, projectId = null, tab = "board") => set({ page, projectId, tab }),
   setTab: (tab) => set({ tab }),
-  changed: (e) => set((s) => ({ version: s.version + 1, claude: e?.source === "claude" ? e : s.claude })),
+  changed: (e) => set((s) => e?.entity === "mcp" ? { mcpVersion: s.mcpVersion + 1 } : ({ version: s.version + 1, claude: e?.source === "claude" ? e : s.claude })),
   setLive: (live) => set({ live }),
   dismissClaude: () => set({ claude: null }),
   announcement: "",

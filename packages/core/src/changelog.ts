@@ -88,6 +88,14 @@ export const CHANGELOG: KodoChange[] = [
       "An import adds to what's there and skips what it already has. Repos are found again through the allowed folders; if they live elsewhere on the new computer, `--from <old folder> --to <new folder>` (or the fields in Settings) maps them.",
     ],
   },
+  {
+    id: 9,
+    date: "2026-12-22",
+    title: "The user can see you're connected",
+    changes: [
+      "Kodo's top bar shows which AI clients are connected, and Activity lists your recent tool calls live: the tool, the ticket or project it was about, and whether it worked. Note text, ticket bodies and results aren't kept there.",
+    ],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

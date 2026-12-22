@@ -1,6 +1,7 @@
 import { Bot, Undo2, User } from "lucide-react";
 import { useState } from "react";
 import { api, type Activity as Entry } from "../api";
+import { Connection } from "../components/Connection";
 import { ago, ErrorLine } from "../components/ui";
 import { useData } from "../store";
 
@@ -29,7 +30,7 @@ function describe(a: Entry): string {
   return `Changed ${a.entity}${name ? ` "${name}"` : ""}${changed.length ? `: ${changed.join(", ")}` : ""}`;
 }
 
-/** Every change, yours and Claude's, with undo. */
+/** Who is connected over MCP and what they call, then every change, yours and Claude's, with undo. */
 export function Activity() {
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError } = useData(() => api.get<Entry[]>("/activity?limit=100"), []);
@@ -38,6 +39,8 @@ export function Activity() {
       <div className="page-head">
         <h1>Activity</h1>
       </div>
+      <Connection />
+      <h2 className="group-head">Changes</h2>
       <ErrorLine error={error ?? loadError} />
       <ul className="list">
         {data?.map((a) => (

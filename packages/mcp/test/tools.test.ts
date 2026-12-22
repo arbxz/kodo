@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { TOOLS, TOOL_NAMES } from "../src/catalog.js";
 import { HANDLERS } from "../src/handlers.js";
+import { callTarget } from "../src/server.js";
 import { CHANGELOG } from "@kodo/core";
 import { PERSONAL, cleanup, connect, git, kodo, makeRepo, tempDir } from "./helpers/fixtures.js";
 
@@ -361,5 +362,45 @@ describe("plugin hooks", () => {
     const start = sessionStart({ cwd: api }, k);
     assert.match(start ?? "", /project "Demo"/);
     assert.match(sessionStart({ cwd: "/nowhere" }, k) ?? "", /doesn't track this folder/);
+  });
+});
+
+describe("what the app shows of a connection", () => {
+  it("lists the connected client and its calls, without bodies or notes, and drops it when it leaves", async () => {
+    const { k, client, call } = await demo();
+    await call("create_ticket", { project: "Demo", title: "Fix login", body: "private body" });
+    await call("add_ticket_note", { ticket: "DEMO-1", note: "private note" });
+    await call("move_ticket", { ticket: "DEMO-1", column: "Ready" });
+    await call("get_ticket", { ticket: "DEMO-99" });
+    const s = k.mcp.status();
+    assert.deepEqual(s.sessions.map((x) => [x.client, x.calls]), [["test", 5]]);
+    assert.deepEqual(
+      s.calls.map((c) => [c.title, c.target, c.state, c.error]),
+      [
+        ["Get a ticket", "DEMO-99", "failed", "not_found"],
+        ["Move a ticket", "DEMO-1 → Ready", "done", null],
+        ["Add a note to a ticket", "DEMO-1", "done", null],
+        ["Create a ticket", "Fix login · Demo", "done", null],
+        ["Add a project", "Demo", "done", null],
+      ],
+    );
+    assert.doesNotMatch(JSON.stringify(s), /private/);
+    await client.close();
+    assert.equal(k.mcp.status().sessions.length, 0);
+    assert.equal(k.mcp.status().last?.client, "test");
+  });
+
+  it("still answers when the log can't be written", async () => {
+    const { k, call } = await demo();
+    k.db.exec("DROP TABLE mcp_call");
+    assert.ok((await call("list_projects")).ok);
+  });
+
+  it("labels a call from strings only, never ids or URLs", () => {
+    assert.equal(callTarget({ project: 5, title: ["x"] }), null);
+    assert.equal(callTarget(undefined), null);
+    assert.equal(callTarget({ todo: "x", ticket: "0b7e8a52-0f5c-4f3e-9a35-1c2d3e4f5a6b" }), null);
+    assert.equal(callTarget({ project: "Demo", url: "https://example.com/?key=secret" }), "Demo");
+    assert.equal(callTarget({ from: "DEMO-1", to: "DEMO-2" }), "DEMO-1 → DEMO-2");
   });
 });

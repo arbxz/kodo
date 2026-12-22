@@ -66,6 +66,8 @@ Open Kodo → Projects grid (health per project) → open a project → Board / 
 | `idea` | id, text, tags (json), project_id?, promoted_to?, created_at, archived_at |
 | `advisory` | repo_id, package, severity, url, fix, first_seen, ignored_reason |
 | `activity` | id, at, source, entity, entity_id, before (json), after (json) |
+| `mcp_session` | id, client, version, started_at, seen_at (30 s heartbeat; stale after 90 s), ended_at, calls, last_call_at. Not exported |
+| `mcp_call` | id, session_id, tool, title, target (a short label, never a body, note or URL), quiet_write, at, finished_at, duration_ms, error (code). Last 500 kept; not exported |
 | `site` | id, project_id, url, label, form_factor (mobile/desktop), created_at, archived_at |
 | `site_run` | id, site_id, at, form_factor, performance, accessibility, best_practices, seo (0-100, null when not scored), metrics (json), audits (json, failing only), error, duration_ms. 200 kept per site |
 | `setting` | key, value (allowed folders, check schedule, you_flag; `audit:<repo>` and `check:<repo>` keep each repo's last audit and check) |
@@ -80,6 +82,7 @@ Loopback only (`127.0.0.1`), bearer token required on every route, `Host` must b
 - `GET /projects/:id/code`, `GET /projects/:id/security`, `POST /refresh`, `POST /audit`, `POST /repos/:id/check` (fetch, CI and audit, kept as the repo's last check)
 - `GET/POST /projects/:id/sites`, `POST /sites/:id/remove` (confirm), `POST /sites/:id/run`, `GET /sites/:id/runs`; `GET /projects` carries each project's site health
 - `GET /activity`, `POST /activity/:id/undo`, `GET /events` (SSE)
+- `GET /mcp`: connected AI clients and their latest tool calls. `/events` sends an `mcp` event when either changes
 - MCP tools mirror these (see ACCEPTANCE.md §MCP and the plan doc). `whats_new` is MCP-only: Kodo's changelog (`packages/core/src/changelog.ts`), the user's edits and new advisories since the client last called it (`mcp_last_seen` setting), and suggested next steps.
 
 ## 8. Auth, plans, quotas, billing

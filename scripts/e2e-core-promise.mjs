@@ -116,7 +116,19 @@ try {
   }
   check(repos.web?.changed === 1, "web reports its one staged change");
 
+  // The app shows who is connected and what they call, and notices when they leave.
+  const mcp = await get("/mcp");
+  check(mcp.sessions.length === 1 && mcp.sessions[0].client === "kodo-e2e", `the app sees the client: ${mcp.sessions.map((s) => s.client).join(", ") || "nobody"}`);
+  check(mcp.calls.some((c) => c.tool === "move_ticket" && c.target === "DEMO-1 → In progress" && c.state === "done"), "the app lists the move_ticket call and that it worked");
+  check(events.some((e) => e.entity === "mcp"), "calls arrive as live mcp events");
   await client.close();
+  const leftAt = Date.now();
+  let left = false;
+  while (!left && Date.now() - leftAt < 3000) {
+    left = (await get("/mcp")).sessions.length === 0;
+    if (!left) await new Promise((r) => setTimeout(r, 50));
+  }
+  check(left, "the client shows as gone after it disconnects");
 } catch (err) {
   check(false, err instanceof Error ? err.message : String(err));
 } finally {

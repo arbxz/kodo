@@ -77,6 +77,13 @@ export type ProjectCheck = RepoCheck;
 export interface TopTicket { id: string; key: string; title: string; priority: Priority; column: string; needs_you: boolean }
 export interface Idea { id: string; text: string; tags: string[]; project_id: string | null; created_at: string }
 export interface Activity { id: number; at: string; source: "ui" | "claude"; entity: string; entity_id: string; before: unknown; after: unknown; undone_at: string | null }
+export interface McpSession { id: string; client: string; version: string | null; started_at: string; calls: number; last_call_at: string | null }
+export interface McpCall {
+  id: number; client: string; tool: string; title: string; target: string | null; at: string; duration_ms: number | null;
+  state: "running" | "done" | "failed" | "interrupted"; error: string | null;
+}
+/** Which AI clients are connected over MCP, and their latest calls, newest first. */
+export interface McpStatus { sessions: McpSession[]; last: { client: string; seen_at: string } | null; calls: McpCall[] }
 export interface Found { path: string; name: string; members: string[]; inProjects: string[] }
 
 export type SiteCategory = "performance" | "accessibility" | "best-practices" | "seo";

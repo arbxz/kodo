@@ -2,7 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { KodoError, type Kodo } from "@kodo/core";
 import { checkArgs } from "./args.js";
-import { TOOLS } from "./catalog.js";
+import { QUIET_WRITES, TOOLS } from "./catalog.js";
 import { HANDLERS } from "./handlers.js";
 
 export const INSTRUCTIONS = `Kodo is the user's local project tracker: projects (each one or more git repos), a kanban board per project with tickets, epics and blocking links, a personal todo board, an idea scratchpad, and dependency advisories per repo.
@@ -25,6 +25,40 @@ function failure(err: unknown): CallToolResult {
   }
   // Unexpected errors keep their message only; stacks and paths stay in the server.
   return { content: [{ type: "text", text: JSON.stringify({ error: "internal", message: err instanceof Error ? err.message : String(err) }) }], isError: true };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
+
+/**
+ * What a call is about, in a few words, for the app's list of recent calls:
+ * a ticket key, a title, a project. Never a body, a note or a URL, which can be
+ * long or private. Arguments aren't validated yet here, so only strings count.
+ */
+export function callTarget(rawArgs: unknown): string | null {
+  const a = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
+  const str = (k: string) => (typeof a[k] === "string" && a[k].trim() && !UUID.test(a[k].trim()) ? a[k].trim() : null);
+  const from = str("from");
+  const to = str("to");
+  const moved = str("ticket") && str("column") ? `${str("ticket")} → ${str("column")}` : str("ticket");
+  const what = moved ?? (from && to ? `${from} → ${to}` : null) ?? str("title") ?? str("name") ?? str("query") ?? str("text")?.slice(0, 80) ?? str("path");
+  const parts = [what, str("project"), str("repo")].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** Bookkeeping for the app must never cost the client its answer. */
+function quietly<T>(fn: () => T): T | null {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+}
+
+/** The code failure() put in a reply, or null for one that worked. */
+function errorCode(reply: CallToolResult): string | null {
+  if (!reply.isError) return null;
+  const first = reply.content[0];
+  return (first?.type === "text" && quietly(() => (JSON.parse(first.text) as { error: string }).error)) || "internal";
 }
 
 /** Run one tool call against the core. Exported for tests that skip the transport. */
@@ -54,6 +88,25 @@ export function greeting(kodo: Kodo): string {
 export function createServer(kodo: Kodo): Server {
   const server = new Server({ name: "kodo", title: "Kodo", version: VERSION }, { capabilities: { tools: {} }, instructions: greeting(kodo) });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => callTool(kodo, request.params.name, request.params.arguments, extra.signal));
+  // The app shows who is connected and what they call. A session starts once the client has said who it is.
+  let session: string | null = null;
+  server.oninitialized = () => {
+    session ??= quietly(() => kodo.mcp.start(server.getClientVersion() ?? {}));
+  };
+  server.onclose = () => {
+    const id = session;
+    session = null;
+    if (id) quietly(() => kodo.mcp.end(id));
+  };
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const { name, arguments: args } = request.params;
+    const from = session;
+    const title = TOOLS.find((t) => t.name === name)?.title ?? "Unknown tool";
+    const call = from && quietly(() => kodo.mcp.begin(from, { tool: name, title, target: callTarget(args), quietWrite: QUIET_WRITES.has(name) }));
+    const started = performance.now();
+    const reply = await callTool(kodo, name, args, extra.signal);
+    if (call) quietly(() => kodo.mcp.finish(call, errorCode(reply), performance.now() - started));
+    return reply;
+  });
   return server;
 }
