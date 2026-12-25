@@ -26,6 +26,9 @@ if [ -n "$ranges" ]; then
   node scripts/check-commits.mjs "$@"
 fi
 
+echo "pre-push: checking images, videos and other heavy files"
+node plugin/skills/practices/templates/check-media.mjs
+
 echo "pre-push: lint, build, typecheck, test"
 pnpm lint
 pnpm -r build

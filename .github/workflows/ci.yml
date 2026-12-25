@@ -38,6 +38,8 @@ jobs:
       - if: github.event_name == 'pull_request'
         env: { BASE: "${{ github.base_ref }}" }
         run: node scripts/check-commits.mjs "origin/$BASE..HEAD"
+      - name: Images, videos and other heavy files
+        run: node plugin/skills/practices/templates/check-media.mjs
       - run: pnpm lint
       # Packages import each other's built output, so build before typechecking the tests.
       - run: pnpm -r build
