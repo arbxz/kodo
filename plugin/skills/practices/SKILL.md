@@ -1,6 +1,6 @@
 ---
 name: practices
-description: "arbxz's working standards for every project, kept on Kodo's board: deep refactor after each phase, humanized writing, a version bump on every major push to main/prod, a real-data check so no mock or made-up data reaches prod, Lighthouse accessibility and performance budgets, automated tests for major work, pre-push hooks plus CI, and a compact after each phase. Use when starting or setting up a project, when finishing an implementation phase or a big coding session, before pushing or merging to main/prod (always run the real-data check then), before writing docs, commits, PR bodies or UI copy, or when the user says 'arbxz practices', 'end of phase', 'wrap up the phase' or 'ship it'."
+description: "arbxz's working standards for every project, kept on Kodo's board: deep refactor after each phase, humanized writing, a version bump on every major push to main/prod, a real-data check so no mock or made-up data reaches prod, Lighthouse accessibility and performance budgets, a media check that optimizes heavy images, videos and other binaries or suggests how, automated tests for major work, pre-push hooks plus CI, and a compact after each phase. Use when starting or setting up a project, when finishing an implementation phase or a big coding session, before pushing or merging to main/prod (always run the real-data check then), before writing docs, commits, PR bodies or UI copy, when adding images, videos, fonts or other large files, or when the user says 'arbxz practices', 'end of phase', 'wrap up the phase' or 'ship it'."
 ---
 
 # arbxz practices
@@ -38,9 +38,12 @@ package manager, test runner, build command, and whether the project has a web f
 5. **Lighthouse** (web projects only): copy `templates/lighthouserc.json` to the repo root, set the URLs to the
    project's key pages, and add `@lhci/cli` as a dev dependency. Also add the site to Kodo with `add_site`
    (a local preview URL or the deployed one), so Kodo's daily check tracks the scores.
-6. **Tests**: if the project has no test runner, add the stack's usual one (Vitest for Vite/Astro/React,
+6. **Media check**: copy `templates/check-media.mjs` to `scripts/check-media.mjs`; the hook and CI run it when it's
+   there. Run it once and work through what it lists (section C, "Images, videos and other heavy files"), so the
+   first push isn't blocked by old files. `--fix` needs `sharp` as a dev dependency for images and `ffmpeg` on PATH for MP4.
+7. **Tests**: if the project has no test runner, add the stack's usual one (Vitest for Vite/Astro/React,
    Playwright for browser flows, pytest, XCTest...) with one real test, so later phases have somewhere to add tests.
-7. Add a short "Practices" section to the project's CLAUDE.md that points to this skill (`kodo:practices`),
+8. Add a short "Practices" section to the project's CLAUDE.md that points to this skill (`kodo:practices`),
    so future sessions load it.
 
 Run the hook and CI commands once locally before committing them, and report what passed.
@@ -60,19 +63,23 @@ can't run, say which one and why, and put the same line in a Kodo note on the ph
    uploads, admin tools, or personal data. Run the `kodo:security-check` skill, scoped to what changed plus
    what's still open in `docs/audits/`. Its findings are fixed (with tests) or written down, as Kodo tickets,
    before the phase closes. Skip it for phases that only change copy, styling or content, and say so.
-4. **Lighthouse** (web projects). Build, serve the production build, and run Lighthouse CI against the key
+4. **Media check.** If the phase added or changed images, videos, fonts, other binaries or uploads, follow
+   section C, "Images, videos and other heavy files". Do it before Lighthouse, since it moves the scores.
+   Report what was optimized with before and after sizes, and give the suggestion for each file that wasn't.
+   Skip it for phases that touched none of these, and say so.
+5. **Lighthouse** (web projects). Build, serve the production build, and run Lighthouse CI against the key
    pages. It has to meet the budgets in section C. Fix failures before moving on, and report the scores
    (also in a note on the phase's ticket).
-5. **Writing pass.** Run the `humanizer:humanizer` skill over everything the phase wrote for people to read:
+6. **Writing pass.** Run the `humanizer:humanizer` skill over everything the phase wrote for people to read:
    README and docs, CLAUDE.md changes, UI copy, error messages, and the commit and PR text.
-6. **Real-data check** if this phase is headed for main or prod (section C, "Real data on prod"). Report
+7. **Real-data check** if this phase is headed for main or prod (section C, "Real data on prod"). Report
    where each new screen's data comes from. If anything shown to users is mock or made up, stop and ask
    the user before pushing, and flag the phase's ticket `needs_you` until they decide.
-7. **Version bump** if this phase is headed for main or prod (section C).
-8. **Commit** with a conventional message, and push only when the user asks.
-9. **Kodo.** Move the phase's ticket to the last column if everything above passed, else leave it where it is.
+8. **Version bump** if this phase is headed for main or prod (section C).
+9. **Commit** with a conventional message, and push only when the user asks.
+10. **Kodo.** Move the phase's ticket to the last column if everything above passed, else leave it where it is.
    `add_ticket_note` with what shipped, the checks' results and what's next. File anything left over as its own ticket.
-10. **Compact.** Claude can't run `/compact` itself. Finish by telling the user the phase is closed and that
+11. **Compact.** Claude can't run `/compact` itself. Finish by telling the user the phase is closed and that
    now is the time to run `/compact` (or to start a fresh session for the next phase), with a one-line
    summary worth keeping: what shipped, what's next, and any open decisions. Kodo's brief (`get_brief`) holds
    the rest, so the next session starts from it.
@@ -164,6 +171,47 @@ For any page a user can reach, the production build must meet:
 `templates/lighthouserc.json` encodes these, and Kodo's Site health tab shows the same scores per project.
 Lighthouse doesn't catch everything, so also check keyboard navigation, visible focus, and contrast when
 adding new colour pairs. `design:accessibility-review` helps here.
+
+### Images, videos and other heavy files
+
+Nothing heavier than it needs to be reaches users. This covers images, videos and "blobs": fonts, audio, PDFs,
+3D models, wasm, archives, base64 inside code, and files kept in blob storage or a CMS.
+
+| Kind | Budget per file |
+|---|---|
+| Image, animated GIF | 300 KB |
+| SVG | 50 KB |
+| Video | 5 MB |
+| Font | 100 KB |
+| Audio, PDF, other binary | 2 MB |
+| 3D model | 3 MB |
+| Inline base64 | 8 KB |
+
+These are starting points. A project changes them in `media-budget.json` (`budgetsKB`).
+
+1. **Find.** `node scripts/check-media.mjs` lists every file over budget. Pass the build output too
+   (`node scripts/check-media.mjs dist`), which shows what users download.
+2. **Optimize what can be.** Commit or stage the files, then run it with `--fix`. It re-encodes images (at most
+   2560 px wide) and MP4s (at most 1920 px wide) in place, and keeps the result only when it saves 10% or more.
+   PNG keeps every pixel unless it's wider than that; the others are lossy, so look at each changed file before committing and
+   `git restore` any that got visibly worse. It strips photo metadata, including location.
+3. **Suggest for the rest.** The script prints a suggestion under every file still over budget: another format,
+   responsive sizes, a font subset, a streaming host. Carry out the ones that don't change what users see (a WebP
+   or AVIF copy with its references updated). For the ones that do (trimming a video, dropping a font weight,
+   moving to a paid host), tell the user the file, its size, why it couldn't be optimized and the suggestion, and file a
+   Kodo ticket for each one they don't decide on. Never drop a file from the report because nothing could be done.
+4. **Accept on purpose.** A file that has to stay heavy goes in `allow` in `media-budget.json` with a reason. Ask the
+   user first. Test fixtures and print originals that never ship can go in without asking.
+5. **Check how it's loaded**, which the script can't see:
+   - Images have `width` and `height`, and `srcset`/`sizes` when shown at several sizes. Images below the fold get
+     `loading="lazy"`; the largest one at the top of the page gets `fetchpriority="high"` and is never lazy.
+   - Videos have a poster, `preload="none"` or `"metadata"`, and captions if there's speech. Autoplaying ones are muted
+     and `playsinline`, have a pause control, and stay still under `prefers-reduced-motion`.
+   - Fonts are WOFF2 with `font-display: swap`, and only the ones used at the top of the page are preloaded.
+6. **Check uploads and blob storage**, which aren't in git. Where users or a CMS add files, the code limits size and
+   type, resizes and converts images on upload or through an image service, and serves them with long cache headers
+   under names that change with the content. Run the script on a sample downloaded from the store. If the pipeline
+   is missing, that's a suggestion and a ticket. Never rewrite or delete stored files without the user's go-ahead.
 
 ### Tests
 

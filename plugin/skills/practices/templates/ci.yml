@@ -22,6 +22,9 @@ jobs:
       - run: pnpm run --if-present lint
       - run: pnpm run --if-present test
       - run: pnpm run --if-present build
+      - name: Images, videos and other heavy files
+        if: hashFiles('scripts/check-media.mjs') != ''
+        run: node scripts/check-media.mjs
       - name: Version went up
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: node scripts/check-version.mjs --base origin/main --head HEAD

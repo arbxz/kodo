@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Pre-push checks (arbxz-practices). Installed with: git config core.hooksPath .githooks
 # Runs whichever of typecheck, lint, test and build the project defines, and on a push
-# to main also checks that the app version went up. Skip once with: git push --no-verify
+# to main also checks that the app version went up. Runs the media check if the project has it. Skip once with: git push --no-verify
 set -e
 
 if [ -f pnpm-lock.yaml ]; then PM=pnpm
@@ -18,6 +18,11 @@ if [ -f package.json ]; then
       $PM run "$s"
     fi
   done
+fi
+
+if [ -f scripts/check-media.mjs ]; then
+  echo "pre-push: checking images, videos and other heavy files"
+  node scripts/check-media.mjs
 fi
 
 # git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin
