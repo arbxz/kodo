@@ -67,6 +67,10 @@ or "note an idea: graph view of blockers", or "check the site health of Demo".
 Data lives in `~/Library/Application Support/Kodo` on macOS, `%APPDATA%\Kodo` on Windows and
 `~/.local/share/kodo` on Linux. Set `KODO_DATA_DIR` to put it somewhere else, using the same value for both the app and the MCP server.
 
+When fujin or gnom is on the same computer, Kodo's MCP server tells Claude how to use them together, such as noting
+a fujin fix on its ticket. It only checks that one of their files exists. Claude uses each app through its own
+connection, and Kodo never calls them.
+
 ## Works well with
 
 - [gnom](https://github.com/arbxz/gnom): finds the disk space dev work leaves behind (node_modules, build output, package caches, unused containers) and deletes what you pick.

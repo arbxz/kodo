@@ -96,6 +96,14 @@ export const CHANGELOG: KodoChange[] = [
       "Kodo's top bar shows which AI clients are connected, and Activity lists your recent tool calls live: the tool, the ticket or project it was about, and whether it worked. Note text, ticket bodies and results aren't kept there.",
     ],
   },
+  {
+    id: 10,
+    date: "2026-12-29",
+    title: "Working with fujin and gnom",
+    changes: [
+      "When fujin or gnom is on this computer, Kodo's instructions say how to use them with Kodo: fujin fixes the advisories Kodo lists, and gnom measures the disk space a project takes. You do the work through each app's own tools; Kodo never calls them.",
+    ],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

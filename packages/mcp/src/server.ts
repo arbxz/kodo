@@ -4,6 +4,7 @@ import { KodoError, type Kodo } from "@kodo/core";
 import { checkArgs } from "./args.js";
 import { QUIET_WRITES, TOOLS } from "./catalog.js";
 import { HANDLERS } from "./handlers.js";
+import { findNeighbours, neighbourHints, type Neighbour } from "./neighbours.js";
 
 export const INSTRUCTIONS = `Kodo is the user's local project tracker: projects (each one or more git repos), a kanban board per project with tickets, epics and blocking links, a personal todo board, an idea scratchpad, and dependency advisories per repo.
 
@@ -73,15 +74,16 @@ export async function callTool(kodo: Kodo, name: string, rawArgs: unknown, signa
   }
 }
 
-/** The instructions, plus how much is new since the last visit, so a client knows to look. */
-export function greeting(kodo: Kodo): string {
+/** The instructions, what to know about the user's other apps when they're here, and how much is new since the last visit. */
+export function greeting(kodo: Kodo, apps: Neighbour[] = findNeighbours()): string {
+  const about = [INSTRUCTIONS, neighbourHints(apps)].filter(Boolean).join("\n\n");
   try {
     const n = kodo.unseenCount();
-    if (!n.kodo && !n.user_changes) return INSTRUCTIONS;
+    if (!n.kodo && !n.user_changes) return about;
     const parts = [n.kodo && `${n.kodo} Kodo update${n.kodo === 1 ? "" : "s"}`, n.user_changes && `${n.user_changes} change${n.user_changes === 1 ? "" : "s"} by the user`].filter(Boolean);
-    return `${INSTRUCTIONS}\n\nNew since your last visit: ${parts.join(" and ")}. Call whats_new before anything else.`;
+    return `${about}\n\nNew since your last visit: ${parts.join(" and ")}. Call whats_new before anything else.`;
   } catch {
-    return INSTRUCTIONS;
+    return about;
   }
 }
 
