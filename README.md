@@ -67,6 +67,13 @@ or "note an idea: graph view of blockers", or "check the site health of Demo".
 Data lives in `~/Library/Application Support/Kodo` on macOS, `%APPDATA%\Kodo` on Windows and
 `~/.local/share/kodo` on Linux. Set `KODO_DATA_DIR` to put it somewhere else, using the same value for both the app and the MCP server.
 
+## Works well with
+
+- [gnom](https://github.com/arbxz/gnom): finds the disk space dev work leaves behind (node_modules, build output, package caches, unused containers) and deletes what you pick.
+- [fujin](https://github.com/arbxz/fujin): audits your JavaScript projects for vulnerable dependencies, and fixes them on a local branch after checking the build.
+
+Each app works on its own. None of them needs the others.
+
 ## Move to another computer
 
 **Settings → Move your data** saves everything you made (projects, boards, tickets, todos, ideas, sites and their

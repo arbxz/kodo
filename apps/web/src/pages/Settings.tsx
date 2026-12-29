@@ -32,7 +32,31 @@ function Copy({ text, what }: { text: string; what: string }) {
   );
 }
 
-/** Allowed folders, how to connect Claude, and moving data to another computer. */
+const OTHER_APPS = [
+  { name: "gnom", url: "https://github.com/arbxz/gnom", what: "Finds the disk space dev work leaves behind (node_modules, build output, package caches, unused containers) and deletes what you pick." },
+  { name: "fujin", url: "https://github.com/arbxz/fujin", what: "Audits your JavaScript projects for vulnerable dependencies, and fixes them on a local branch after checking the build." },
+];
+
+export function OtherApps() {
+  return (
+    <>
+      <h3 className="label" style={{ marginTop: 24 }}>Works well with</h3>
+      <p className="dim">Each app works on its own.</p>
+      <ul className="list">
+        {OTHER_APPS.map((a) => (
+          <li key={a.name}>
+            <div>
+              <a href={a.url} target="_blank" rel="noreferrer">{a.name}</a>
+              <p className="dim">{a.what}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Allowed folders, how to connect Claude, the other apps, and moving data to another computer. */
 export function Settings() {
   const [folders, setFolders] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -109,6 +133,8 @@ export function Settings() {
         </div>
 
         <Transfer />
+
+        <OtherApps />
       </div>
     </div>
   );
