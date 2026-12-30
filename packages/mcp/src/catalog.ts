@@ -167,7 +167,7 @@ export const TOOLS: ToolDef[] = [
   // ----- todos and ideas -----
   tool("add_todo", "Add a todo", "Add a personal todo, optionally tied to a project.", WRITE, {
     title: { type: "string", maxLength: 200, description: "One line." },
-    notes: { type: "string", maxLength: 5000, description: "Details." },
+    notes: { type: "string", maxLength: 5000, description: "Description: steps, links, amounts. The card shows its start; opening the todo shows all of it." },
     due: { type: "string", maxLength: 10, description: "Due date, YYYY-MM-DD." },
     project: { ...project, description: "Tie it to this project." },
     column: { ...column, description: "To do (default), Doing or Done." },
@@ -176,7 +176,7 @@ export const TOOLS: ToolDef[] = [
   tool("update_todo", "Update a todo", "Change a todo or move it between To do, Doing and Done.", WRITE, {
     todo: { type: "string", maxLength: 80, description: "Todo id." },
     title: { type: "string", maxLength: 200, description: "One line." },
-    notes: { type: "string", maxLength: 5000, description: "Details." },
+    notes: { type: "string", maxLength: 5000, description: "Description. Replaces the one there." },
     due: { type: "string", maxLength: 10, nullable: true, description: "YYYY-MM-DD, or null." },
     column: { ...column, description: "To do, Doing or Done." },
     priority: { ...priority, description: "low, med or high." },

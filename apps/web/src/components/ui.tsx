@@ -1,5 +1,5 @@
 import { Check, CircleDashed, Loader, X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CiRun, SiteCategory } from "../api";
 
 export function Mark() {
@@ -115,6 +115,33 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       </div>
     </div>
   );
+}
+
+/**
+ * Text being edited in a field that saves when it's left. If the saved text
+ * changes meanwhile (Claude edits the same todo), an untouched field follows
+ * it and an edited one keeps what was typed.
+ */
+export function useDraft(saved: string, save: (value: string) => unknown): { value: string; set: (v: string) => void; save: () => void } {
+  const [value, set] = useState(saved);
+  const [base, setBase] = useState(saved);
+  if (saved !== base) {
+    if (value === base) set(saved);
+    setBase(saved);
+  }
+  return { value, set, save: () => void (value !== base && save(value)) };
+}
+
+/** The start of a description, on a card: two lines, without Markdown's marks. */
+export function Excerpt({ text }: { text: string }) {
+  const plain = text
+    .slice(0, 400)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*(#{1,6}|[-*+]|>|\d+\.)\s+(\[[ xX]\]\s+)?/gm, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain ? <span className="excerpt clamp">{plain}</span> : null;
 }
 
 export function ErrorLine({ error }: { error: string | null }) {

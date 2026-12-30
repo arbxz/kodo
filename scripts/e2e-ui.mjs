@@ -259,6 +259,18 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
     if (/High/i.test(meta) && /Billing platform/i.test(meta)) ok("a new todo shows the priority and project picked");
     else fail(`new todo reads "${meta.replace(/\s+/g, " ")}"`);
 
+    // A todo opens to its description; closing with Escape keeps what was typed.
+    await page.getByRole("button", { name: "Send the invoice", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Todo: Send the invoice" });
+    await drawer.waitFor();
+    await axe(page, `${label} todo drawer`);
+    await drawer.getByLabel("Description").fill("Use the **new** template.");
+    await page.keyboard.press("Escape");
+    await added.getByText("Use the new template.").waitFor({ timeout: 5000 }).then(
+      () => ok("a todo's description is saved on Escape and shows on its card"),
+      () => fail("a todo's description was not saved or shown"),
+    );
+
     // Dragging a todo past the last column must not scroll the board away.
     const board = page.locator(".board");
     const before = await board.evaluate((b) => ({ left: b.scrollLeft, width: b.scrollWidth }));

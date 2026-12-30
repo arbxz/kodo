@@ -21,7 +21,6 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
   }, [ticketKey, board]);
 
   const ref = useRef<HTMLElement>(null);
-  useModal(ref, onClose, t !== null);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -33,21 +32,31 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
   }
   const patch = (p: Record<string, unknown>) => run(() => api.patch(`/tickets/${ticketKey}`, p));
 
+  const saveTitle = () => t && title !== t.title && title.trim() && void patch({ title });
+  const saveBody = () => t && body !== t.body && void patch({ body });
+  // Escape and a click outside close without a blur, so what was typed is saved here too.
+  const close = () => {
+    saveTitle();
+    saveBody();
+    onClose();
+  };
+  useModal(ref, close, t !== null);
+
   if (!t) return null;
   const column = board.columns.find((c) => c.tickets.some((x) => x.key === t.key)) ?? board.columns.find((c) => c.id === t.column_id);
 
   return (
-    <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Ticket ${t.key}: ${t.title}`} ref={ref} tabIndex={-1}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <span className="label">{t.key}</span>
-          <button className="icon ghost" aria-label="Close ticket" onClick={onClose}>
+          <button className="icon ghost" aria-label="Close ticket" onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
         <label className="field">
           <span className="sr-only">Title</span>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== t.title && title.trim() && void patch({ title })} style={{ fontSize: 18, fontWeight: 700 }} />
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} style={{ fontSize: 18, fontWeight: 700 }} />
         </label>
         <ErrorLine error={error} />
         {t.blocked_by.length > 0 && (
@@ -110,7 +119,7 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
         </label>
         <label className="field">
           <span className="label">Description (Markdown)</span>
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} onBlur={() => body !== t.body && void patch({ body })} />
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} onBlur={saveBody} />
         </label>
         <div className="stack">
           <span className="label">Links</span>

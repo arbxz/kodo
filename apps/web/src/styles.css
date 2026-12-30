@@ -162,6 +162,12 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 .card.lifted { opacity: 0.35; }
 .card .key { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
 .card .title { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.card .excerpt { font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+/* A todo's title opens it; the button stretches over the card, under Archive. */
+.card-open { all: unset; cursor: pointer; flex: 1; min-width: 0; }
+.card-open::after { content: ""; position: absolute; inset: 0; }
+.card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card .icon { position: relative; z-index: 1; }
 .card .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
 .card { min-width: 0; }
 .card .row { min-width: 0; }
@@ -313,6 +319,7 @@ a.tag:hover { text-decoration: underline; }
 .code-block { background: var(--panel-2); border: 1px solid var(--line-strong); padding: 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .todo-form { flex-wrap: wrap; }
 .todo-form input[type="text"] { flex: 1 1 220px; }
+.todo-form textarea { flex: 1 1 100%; min-height: 52px; font-family: var(--font-sans); font-size: 14px; }
 .todo-form select { width: auto; flex: 0 1 180px; }
 
 /* ---------- project groups (pinned, then the rest) ---------- */

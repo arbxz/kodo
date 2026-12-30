@@ -104,6 +104,15 @@ export const CHANGELOG: KodoChange[] = [
       "When fujin or gnom is on this computer, Kodo's instructions say how to use them with Kodo: fujin fixes the advisories Kodo lists, and gnom measures the disk space a project takes. You do the work through each app's own tools; Kodo never calls them.",
     ],
   },
+  {
+    id: 11,
+    date: "2026-12-30",
+    title: "Descriptions on cards, and todos that open",
+    changes: [
+      "Todo and ticket cards show the first two lines of their description, and a todo now opens to show and edit all of it. The user sees the `notes` you give add_todo, so put the steps, links and amounts there instead of squeezing them into the title.",
+    ],
+    tools: ["add_todo (notes)", "update_todo (notes)"],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;
