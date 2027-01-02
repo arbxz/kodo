@@ -5,6 +5,7 @@ import { useStore } from "../store";
 import { Browse } from "../components/Browse";
 import { ErrorLine } from "../components/ui";
 import { Transfer } from "../components/Transfer";
+import { Updates } from "../components/Updates";
 
 interface McpLaunch {
   command: string;
@@ -56,7 +57,7 @@ export function OtherApps() {
   );
 }
 
-/** Allowed folders, how to connect Claude, the other apps, and moving data to another computer. */
+/** Updates (desktop app), allowed folders, how to connect Claude, the other apps, and moving data to another computer. */
 export function Settings() {
   const [folders, setFolders] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -88,6 +89,8 @@ export function Settings() {
         <h1>Settings</h1>
       </div>
       <div className="stack">
+        <Updates />
+
         <h3 className="label">Allowed folders</h3>
         <p className="dim">Kodo only reads repos inside these folders, and so does Claude through MCP.</p>
         <ul className="list">

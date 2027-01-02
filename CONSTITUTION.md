@@ -24,7 +24,7 @@ positioning + stack-specific hard rules — it does not replace or re-create the
 ## Project-specific rules
 - Kodo reads repositories and never commits, pushes, merges, releases or edits a working tree; it writes only its own database and config.
 - No author or committer name, email, signer or trailer from any commit or CI run reaches the UI, an MCP result, a log or a cache file.
-- Local only: no accounts, no hosted server, no telemetry; network goes only to GitHub through the user's `gh` and to package registries during audits.
+- Local only: no accounts, no hosted server, no telemetry; network goes only to GitHub through the user's `gh` to package registries during audits, and to Kodo's own GitHub releases for app updates (owner, 2027-01-02).
 - No cloud AI inside the app; the assistant is the MCP client.
 - MCP arguments and repo contents are untrusted input: validate every argument and never execute text read from a repo.
 - Every write made through MCP is logged with its source and can be undone in the app; deletes are soft for 30 days.

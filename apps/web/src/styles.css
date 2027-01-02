@@ -65,6 +65,7 @@ input[type='checkbox'], input[type='radio'] { width: auto; min-height: 0; accent
 
 /* ---------- shell ---------- */
 .app { display: grid; grid-template-rows: 48px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); height: 100%; }
+.app:has(> .update-notice) { grid-template-rows: 48px auto minmax(0, 1fr); }
 .topbar { display: flex; align-items: stretch; border-bottom: 1px solid var(--text); min-width: 0; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 19px; font-weight: 700; letter-spacing: 0.06em; border-right: 1px solid var(--text); }
 .brand .logo { width: 28px; height: 28px; flex: none; mix-blend-mode: multiply; }
@@ -218,6 +219,7 @@ td.num { white-space: nowrap; font-family: var(--font-mono); font-variant-numeri
 .pick-text { flex: 1 1 240px; }
 .pick > .tag { margin-left: 24px; }
 .mono { overflow-wrap: anywhere; }
+.update-notice { background: var(--panel-2); border-bottom: 1px solid var(--line-strong); padding: 6px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 14px; z-index: 30; display: flex; gap: 12px; align-items: center; }
 .toast button { color: var(--bg); border-color: var(--bg); }
 

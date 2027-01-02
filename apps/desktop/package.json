@@ -1,7 +1,7 @@
 {
   "name": "@kodo/desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kodo in its own window: a Tauri shell around the core and the web UI",
   "type": "module",
   "scripts": {

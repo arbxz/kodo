@@ -28,7 +28,7 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 - `packages/mcp/` — MCP server, tool catalog, argument validation
 - `plugin/` — the Claude Code plugin (marketplace in `.claude-plugin/`): skills, hooks, and `scripts/kodo.mjs`, which runs the installed `kodo-mcp` (found via `mcp.json` the sidecar writes in the data folder). Hook logic is `packages/mcp/src/hook.ts` (`kodo-mcp hook <event>`)
 - `apps/web/` — React UI, served by the core (`pnpm start`)
-- `apps/desktop/` — Tauri shell (v0.4): starts the bundled core with the user's Node, opens its URL, stops it on quit (`KODO_EXIT_WITH_STDIN`). `scripts/bundle-desktop.mjs` makes `src-tauri/runtime/`. `cargo test` in `src-tauri`
+- `apps/desktop/` — Tauri shell (v0.4): starts the bundled core with the user's Node, opens its URL, stops it on quit (`KODO_EXIT_WITH_STDIN`). `scripts/bundle-desktop.mjs` makes `src-tauri/runtime/`. `cargo test` in `src-tauri`. Updates: `update_status`, `check_update` and `install_update` in `lib.rs`, the page's side in `apps/web/src/updates.ts`
 - `research/`, `docs/` — dossier and design master
 
 ## Verification (run after changes)

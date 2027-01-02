@@ -1,6 +1,6 @@
 # Installs the built Windows installer and checks the app works the way a
 # person would use it: it opens, its core answers, the MCP server starts, and
-# closing the window stops the core. Run by .github/workflows/windows.yml.
+# closing the window stops the core. Run by .github/workflows/release.yml.
 # Meant for a throwaway machine: it installs and removes Kodo.
 $ErrorActionPreference = "Stop"
 $env:KODO_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) "kodo-smoke"

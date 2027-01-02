@@ -286,6 +286,23 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
       () => fail("dragging a todo onto Doing did not move it"),
     );
   }
+  // The desktop app's updater, with the app's side stood in for: a newer version exists.
+  const app = await context.newPage();
+  await app.setViewportSize(viewport);
+  await app.addInitScript(() => {
+    const answers = { update_status: "0.0.1", check_update: { version: "9.9.9", notes: "- A newer Kodo.", date: "2027-01-02" } };
+    window.__TAURI_INTERNALS__ = { invoke: async (command) => answers[command] };
+  });
+  await app.goto(url);
+  await app.getByText("Kodo 9.9.9 is available.", { exact: true }).waitFor();
+  await axe(app, `update notice, ${label}`);
+  if (process.env.KODO_SHOTS) await app.screenshot({ path: path.join(process.env.KODO_SHOTS, `update-notice-${label}.png`) });
+  await app.getByRole("button", { name: "See the update" }).click();
+  await app.getByRole("button", { name: "Install and restart" }).waitFor();
+  await axe(app, `Settings with an update, ${label}`);
+  if (process.env.KODO_SHOTS) await app.screenshot({ path: path.join(process.env.KODO_SHOTS, `update-settings-${label}.png`) });
+  await app.close();
+
   for (const p of ["Ideas", "Activity", "Settings"]) {
     await nav(page, p);
     await page.getByRole("heading", { name: p, exact: true }).waitFor();

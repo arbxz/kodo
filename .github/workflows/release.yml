@@ -1,0 +1,132 @@
+# Release: pushing a vX.Y.Z tag that is on main publishes Kodo on GitHub
+# Releases, for Windows and macOS (Apple silicon and Intel).
+#
+# Each build is signed for the in-app updater (Settings > Updates), and
+# tauri-action adds it to the release's latest.json, the file the app checks.
+# Signing needs the TAURI_SIGNING_PRIVATE_KEY secret, the private half of the
+# key in tauri.conf.json. The Windows installer is also installed and opened
+# on the runner (scripts/smoke-windows.ps1).
+#
+# The release stays a draft until every job has passed, so a failed build is
+# never public. Re-running the failed jobs finishes it.
+#
+# Started by hand, it builds and tests the same way and publishes nothing; the
+# installers are the run's downloads. It runs at no other time: GitHub Actions
+# minutes are limited (owner, 2027-01-02).
+name: release
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: The version files agree
+        run: node scripts/release-notes.mjs
+      - name: The tag is on main and matches the version files, and has notes
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+      - name: Draft the release
+        id: draft
+        if: github.ref_type == 'tag'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          # Found by listing: a draft left by an earlier attempt has no page under its tag yet.
+          find_id() { gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$GITHUB_REF_NAME\")][0].id // empty"; }
+          id=$(find_id)
+          if [ -z "$id" ]; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Kodo ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+            id=$(find_id)
+          fi
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: prepare
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, args: "--bundles nsis" }
+          # Both Mac builds on one runner, as fujin does: GitHub is short of Macs.
+          - { os: macos-latest, args: "--bundles app,dmg --target aarch64-apple-darwin", then: "--bundles app,dmg --target x86_64-apple-darwin" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - run: pnpm -r --no-bail test
+      - run: pnpm --filter @kodo/desktop runtime
+      - uses: tauri-apps/tauri-action@v1
+        env: &signing
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseDraft: true
+          args: ${{ matrix.args }}
+      - name: The second build on this runner
+        if: matrix.then
+        uses: tauri-apps/tauri-action@v1
+        env: *signing
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseDraft: true
+          args: ${{ matrix.then }}
+      - name: Install it, open it, close it, uninstall it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kodo-${{ runner.os }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/*/release/bundle/dmg/*.dmg
+            smoke/*
+
+  publish:
+    needs: [prepare, desktop]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

@@ -63,6 +63,14 @@ describe("loopback API", async () => {
     assert.equal(k.listActivity(1)[0].source, "ui");
   });
 
+  it("remembers whether the desktop app looks for updates when it opens, on unless turned off", async () => {
+    const path = "/settings/updates";
+    assert.deepEqual((await raw(api.port, { path, token: api.token })).json, { check_at_launch: true });
+    assert.equal((await raw(api.port, { method: "PUT", path, token: api.token, body: { check_at_launch: "no" } })).status, 400);
+    await raw(api.port, { method: "PUT", path, token: api.token, body: { check_at_launch: false } });
+    assert.deepEqual((await raw(api.port, { path, token: api.token })).json, { check_at_launch: false });
+  });
+
   it("reads one repo's status, with personal fields kept out", async () => {
     const { k: k2, root } = kodo();
     const api2 = await startApi(k2);

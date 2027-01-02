@@ -2,6 +2,7 @@ import { Bot, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { subscribe } from "./api";
 import { ConnectionChip } from "./components/Connection";
+import { UpdateNotice } from "./components/Updates";
 import { Activity } from "./pages/Activity";
 import { Ideas } from "./pages/Ideas";
 import { Projects } from "./pages/Projects";
@@ -9,6 +10,7 @@ import { ProjectView } from "./pages/ProjectView";
 import { Settings } from "./pages/Settings";
 import { Todos } from "./pages/Todos";
 import { useStore, type Page } from "./store";
+import { useUpdates } from "./updates";
 
 const NAV: [Page, string][] = [
   ["projects", "Projects"],
@@ -66,6 +68,8 @@ export function App() {
     };
   }, [changed, setLive]);
 
+  useEffect(() => void useUpdates.getState().start(), []);
+
   // The toast goes after a while, but never while the pointer or focus is on it.
   useEffect(() => {
     if (!claude || held) return;
@@ -95,6 +99,7 @@ export function App() {
           <span className="mark" style={{ background: live ? "var(--accent)" : "var(--line)" }} aria-hidden="true" /> <span className="live-text">{live ? "Live" : "Offline"}</span>
         </span>
       </header>
+      <UpdateNotice />
       <main className="main" id="main" ref={main} tabIndex={-1}>
         {page === "projects" && <Projects />}
         {page === "project" && <ProjectView />}

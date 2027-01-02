@@ -3,8 +3,9 @@
 //! The app starts the bundled core (`runtime/core/sidecar.mjs`) with the
 //! user's own Node, reads the `{ url, token }` line it prints once it is
 //! listening on 127.0.0.1, and points the window at that URL. The core serves
-//! the web UI there with the token already in the page. That page gets no
-//! Tauri access: only the bundled loading page does, and it calls nothing.
+//! the web UI there with the token already in the page. That page may
+//! only use the title bar controls and the update commands below
+//! (capabilities/core-ui.json).
 //! Quitting the app stops the core. The pattern is depstorm desktop's.
 
 use std::fs::{self, File};
@@ -15,7 +16,7 @@ use std::sync::{mpsc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
 
@@ -26,6 +27,53 @@ const START_TIMEOUT: Duration = Duration::from_secs(60);
 /// holding it open keeps the core alive (`KODO_EXIT_WITH_STDIN`), and the OS
 /// closes it when this process ends, however it ends.
 struct Core(Mutex<Option<(Child, ChildStdin)>>);
+
+// ---------- Updates ----------
+//
+// The commands behind Settings > Updates, the pattern of fujin's desktop app.
+// The updater plugin installs only a build whose signature matches the public
+// key in tauri.conf.json, fetched from Kodo's latest GitHub release.
+
+/// The update the last check found, kept so "Install" installs exactly what was shown.
+struct PendingUpdate(Mutex<Option<tauri_plugin_updater::Update>>);
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    notes: Option<String>,
+    date: Option<String>,
+}
+
+/// The running version. The page also takes an answer as "this app can update itself".
+#[tauri::command]
+fn update_status(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+/// The newer release, or None when this is the latest.
+#[tauri::command]
+async fn check_update(app: AppHandle, pending: tauri::State<'_, PendingUpdate>) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let info = update.as_ref().map(|u| UpdateInfo {
+        version: u.version.clone(),
+        notes: u.body.clone(),
+        date: u.date.map(|d| d.date().to_string()),
+    });
+    *pending.0.lock().unwrap() = update;
+    Ok(info)
+}
+
+/// Downloads and installs the update the last check found, then restarts into
+/// it. The core stops with the app, as it does on any quit: on Windows the
+/// installer ends this process, which closes the core's stdin.
+#[tauri::command]
+async fn install_update(app: AppHandle, pending: tauri::State<'_, PendingUpdate>) -> Result<(), String> {
+    // Kept until it has worked, so a download that failed can be tried again.
+    let update = pending.0.lock().unwrap().clone().ok_or("Check for updates first.")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart();
+}
 
 /// The first line the core prints.
 #[derive(Deserialize)]
@@ -273,7 +321,10 @@ fn stop(app: &AppHandle) {
 
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Core(Mutex::new(None)))
+        .manage(PendingUpdate(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![update_status, check_update, install_update])
         .setup(|app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kodo")

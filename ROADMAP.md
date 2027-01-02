@@ -13,12 +13,13 @@
 7. **v0.8 — What's new for AI clients** (built 2026-12-17, owner's request): `packages/core/src/changelog.ts` lists Kodo's own changes; MCP `whats_new` gives a connected AI what changed since its last visit (Kodo features, the user's edits, new advisories) and suggested next steps; the server's greeting tells it to call it first.
 8. **v0.9 — Claude Code plugin and handoff** (built 2026-12-18, owner's request): `plugin/` keeps Kodo current while Claude works (skill, session-start and stop hooks) and installs from this repo's marketplace; MCP `project_for_folder`, `get_brief`, `add_ticket_note`; **Copy brief for AI** on the project page hands a project's context to any other tool. Plugin 0.2: `practices` and `security-check` skills (adapted from the owner's own skills) and a `workflows` skill that links ship, deep-refactor and humanizer work to the board. Plugin 0.3 (2026-12-25): `practices` checks images, videos and other heavy files, optimizes what it can and suggests what to do about the rest.
 9. **v0.10 — AI connection** (built 2026-12-22, owner's request): the top bar says which AI client is connected over MCP, and Activity lists its tool calls live with how each ended (`packages/core/src/mcp-log.ts`).
+10. **v0.2.0 release — updates** (built 2027-01-02, owner's request): the desktop app finds, verifies and installs newer releases (Settings → Updates); `.github/workflows/release.yml` builds and signs them for Windows and macOS.
 
 ## Deferred (with reason)
 - v0.5, fujin (formerly depstorm) on repo-core as an npm package: dropped 2026-12-17. The owner keeps Kodo and fujin standalone, because this code is a small feature in Kodo.
 - Pipelines per branch, idea promotion, activity view with undo UI (release 2): MVP first.
 - OSV audits for Python, Rust, Go; Markdown export; GitHub Issues sync (release 3): only if wanted.
-- macOS/Linux installers: Windows first, as oriie.
+- Linux installers: Windows and macOS first.
 - Dark theme: oriie has none yet.
 
 ## Known limitations (documented, accepted)
