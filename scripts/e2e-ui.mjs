@@ -47,7 +47,7 @@ const ok = (msg) => console.log(`  ok   ${msg}`);
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kodo-e2e-ui-")));
 const code = path.join(tmp, "code");
-const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
+const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
 for (const name of ["billing-service-with-a-long-name", "web"]) {
   const dir = path.join(code, name);
   fs.mkdirSync(dir, { recursive: true });

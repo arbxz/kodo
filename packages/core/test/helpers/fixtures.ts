@@ -19,7 +19,8 @@ export function cleanup(): void {
 const ENV = {
   ...process.env,
   GIT_CONFIG_NOSYSTEM: "1",
-  GIT_CONFIG_GLOBAL: os.devNull,
+  // Not os.devNull: git on Windows takes /dev/null but refuses \\.\nul.
+  GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_AUTHOR_NAME: "Ada Example",
   GIT_AUTHOR_EMAIL: "ada.secret@example.com",
   GIT_COMMITTER_NAME: "Bob Committer",

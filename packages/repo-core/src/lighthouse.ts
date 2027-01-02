@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
 import { execa } from "execa";
 
 /**
@@ -240,6 +242,18 @@ function failure(formFactor: FormFactor, started: number, error: string): SiteCh
   };
 }
 
+/**
+ * On Windows a command that doesn't exist still "runs": it goes through
+ * cmd.exe, which exits 1 with a message in the system's language, so there is
+ * no ENOENT to read. Look for it on PATH instead. Always false elsewhere.
+ */
+export function notOnWindowsPath(command: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (platform !== "win32" || /[\\/]/.test(command)) return false;
+  const names = ["", ...(env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";")].map((ext) => command + ext);
+  const dirs = (env.PATH ?? env.Path ?? "").split(";").filter(Boolean);
+  return !dirs.some((dir) => names.some((name) => fs.existsSync(path.join(dir, name))));
+}
+
 /** Explain a failed run in words a person can act on. */
 export function explainLighthouseFailure(stderr: string, missingCli: boolean): string {
   if (missingCli) {
@@ -298,7 +312,7 @@ export async function runLighthouse(
 
   if (result.isCanceled) return failure(formFactor, started, "Cancelled");
   if (result.timedOut) return failure(formFactor, started, "Lighthouse took too long and was stopped");
-  const missing = (result as { code?: string }).code === "ENOENT";
+  const missing = (result as { code?: string }).code === "ENOENT" || notOnWindowsPath(cli.command);
 
   let report: unknown;
   try {

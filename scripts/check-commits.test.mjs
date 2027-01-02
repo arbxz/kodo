@@ -13,7 +13,7 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const allowed = path.join(tmp, "allowed");
 fs.writeFileSync(allowed, "# test\nClaude <noreply@anthropic.com>\n");
-const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull };
+const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 // Stop git hooks' GIT_DIR and friends from pointing these commands at the real repo.
 for (const k of Object.keys(env)) if (k.startsWith("GIT_") && !["GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL"].includes(k)) delete env[k];
 
