@@ -33,7 +33,8 @@ It reports three groups:
 - **In the history only**: deleted since, but anyone with the repository can still read it. This needs a full clone,
   and the script says so if it's a shallow one.
 - **Saved on this computer and ignored by git**: an `.env` here is normal. Look at the others: logs, exports, database
-  copies, and above all build output (`dist`, `.next`), because what's in it gets published.
+  copies, and above all build output (`dist`, `.next`), because what's in it gets published. Other checkouts inside the
+  folder (`.claude/worktrees`) are left out.
 
 If `gitleaks` is installed, also run `gitleaks git --redact` and `gitleaks dir --redact`. It knows more providers.
 

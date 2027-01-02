@@ -67,7 +67,7 @@ const allowed = (kind, file) => allow.some((a) => {
 // ---- What counts ----
 
 // Made-up values in docs and tests, and references to a value kept elsewhere.
-const PLACEHOLDER = /example|changeme|change[-_]me|placeholder|replace|your[-_]|redacted|dummy|sample|fake|insert|x{4}|\*{3}|\.{3}|1234567|abcdef|[<>{}$]/i;
+const PLACEHOLDER = /ex[ae]mple|changeme|change[-_]me|placeholder|replace|your[-_]|redacted|dummy|sample|fake|insert|x{4}|\*{3}|\.{3}|1234567|abcdef|[<>{}$]/i;
 const entropy = (s) => {
   const n = {};
   for (const c of s) n[c] = (n[c] ?? 0) + 1;
@@ -151,7 +151,7 @@ function scan(line, file, hit) {
     each(ASSIGNED, (m) => {
       const value = m[2] ?? (PLAIN.test(file) ? m[3] : undefined);
       // A random value mixes letters and digits. Names, paths and CSS classes don't, or have separators.
-      if (value && /\d/.test(value) && /[a-z]/i.test(value) && !/^[a-z]+:\/\/|^[./@#]|process\.|env\./i.test(value) && !/^[a-z]+(?:[-_.:/][a-z0-9]+)+$/.test(value) && real(value, 3.2)) hit('password', value);
+      if (value && /\d/.test(value) && /[a-z]/i.test(value) && !/^[a-z]+:\/\/|^[./@#]|process\.|env[.(]/i.test(value) && !/^[a-z]+(?:[-_.:/][a-z0-9]+)+$/.test(value) && real(value, 3.2)) hit('password', value);
     });
   }
   each(CARD, (m) => { const d = m[0].replace(/\D/g, ''); if (/^(?:4|5[1-5]|2[2-7]|3[47]|6)/.test(d) && luhn(d) && !TEST_CARDS.test(d)) hit('payment-card', d); });
@@ -187,7 +187,10 @@ function scanFile(file, where) {
   let data;
   try { data = fs.readFileSync(file); } catch { unread.push(file); return true; }
   if (data.subarray(0, 8000).includes(0)) return true; // binary
-  data.toString('utf8').split('\n').forEach((line, i) => scan(line, file, (kind, value) => add(where, kind, file, i + 1, value)));
+  data.toString('utf8').split('\n').forEach((line, i) => scan(line, file, (kind, value) => {
+    if (where === 'saved' && kind === 'home-path') return; // every log and report has those, and they stay here
+    add(where, kind, file, i + 1, value);
+  }));
   return true;
 }
 
@@ -244,19 +247,30 @@ async function scanCommits(revs) {
 }
 
 // Downloaded packages and caches: not this project's files. Build output stays in, since it gets published.
-const NOT_OURS = /(?:^|\/)(?:node_modules|\.git|\.venv|venv|__pycache__|target|Pods|DerivedData|\.gradle|\.cache|\.turbo|\.pnpm-store|\.yarn|cache)\//;
+const NOT_OURS = /(?:^|\/)(?:node_modules|\.git|\.venv|venv|__pycache__|target|Pods|DerivedData|\.gradle|\.cache|\.turbo|\.nx|\.pnpm-store|\.yarn|cache)\//;
 
 let checked = 0;
 let commits = 0;
 if (ranges) {
   for (const r of ranges) commits += await scanCommits(r.split(' ').filter(Boolean));
 } else {
-  for (const f of new Set([...list(), ...list('-o', '--exclude-standard')])) if (scanFile(f, 'files')) checked++;
+  for (const f of new Set([...list(), ...list('-o', '--exclude-standard').filter((f) => !NOT_OURS.test(f))])) if (scanFile(f, 'files')) checked++;
   if (history) {
     if (git('rev-parse', '--is-shallow-repository').trim() === 'true') die('this is a shallow clone, so its history is incomplete: run git fetch --unshallow first');
     commits = await scanCommits(['--all']);
   }
-  if (saved) for (const f of list('-o', '-i', '--exclude-standard')) if (!NOT_OURS.test(f) && scanFile(f, 'saved')) checked++;
+  if (saved) {
+    // git names an ignored folder without listing what's in it, so node_modules is never walked.
+    const queue = list('-o', '-i', '--exclude-standard', '--directory');
+    for (let f = queue.pop(); f; f = queue.pop()) {
+      if (NOT_OURS.test(f)) continue;
+      if (!f.endsWith('/')) { if (scanFile(f, 'saved')) checked++; continue; }
+      let entries;
+      try { entries = fs.readdirSync(f, { withFileTypes: true }); } catch { unread.push(f); continue; }
+      if (entries.some((e) => e.name === '.git')) continue; // another checkout, e.g. a git worktree: run the check there
+      for (const e of entries) queue.push(f + e.name + (e.isDirectory() ? '/' : ''));
+    }
+  }
 }
 
 // ---- Report ----

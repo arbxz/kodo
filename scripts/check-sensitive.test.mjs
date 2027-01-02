@@ -81,6 +81,8 @@ test("made-up values, references and role addresses pass", () => {
       'const secretName = "projects/shop/secrets/db-1";',
       "hello@shop.io someone@example.com icon@2x.png react@18.2.0",
       "postgres://postgres:postgres@localhost:5432/app",
+      's3_secret_key = "env(S3_SECRET_KEY_1)"',
+      "marie@exemple.com",
       "4242 4242 4242 4242",
       "AKIAIOSFODNN7EXAMPLE",
       "/Users/you/code",
@@ -94,16 +96,25 @@ test("made-up values, references and role addresses pass", () => {
 
 test("an .env fails when git has it, and is only listed when ignored", () => {
   assert.match(repo({ ".env": "A=1\n" }).run().out, /\[secret-file\]\n {4}\.env\n/);
-  const p = repo({ ".gitignore": ".env\ndist\nnode_modules\n" });
+  const p = repo({ ".gitignore": ".env\ndist\nnode_modules\n.claude\n" });
   p.write(".env", `TOKEN=${KEY}\n`);
   p.write("dist/app.js", KEY);
   p.write("node_modules/x/a.js", KEY);
+  p.write(".claude/worktrees/w/.git", "gitdir: elsewhere\n");
+  p.write(".claude/worktrees/w/a.js", KEY);
+  p.write("dist/run.log", SAMPLES["home-path"]);
   assert.equal(p.run().code, 0);
   const r = p.run("--saved");
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Saved on this computer/);
   assert.match(r.out, /dist\/app\.js {2}line 1/);
-  assert.doesNotMatch(r.out, /node_modules/);
+  assert.doesNotMatch(r.out, /node_modules|worktrees|run\.log/);
+});
+
+test("installed packages are skipped even when nothing ignores them", () => {
+  const p = repo();
+  p.write("node_modules/x/package.json", MAIL);
+  assert.equal(p.run().code, 0);
 });
 
 test("--history names the commit that introduced a deleted value", () => {
