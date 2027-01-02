@@ -104,6 +104,14 @@ export const CHANGELOG: KodoChange[] = [
       "When fujin or gnom is on this computer, Kodo's instructions say how to use them with Kodo: fujin fixes the advisories Kodo lists, and gnom measures the disk space a project takes. You do the work through each app's own tools; Kodo never calls them.",
     ],
   },
+  {
+    id: 11,
+    date: "2027-01-02",
+    title: "Kodo updates itself",
+    changes: [
+      "The desktop app finds new versions on its own, when it opens and every 4 hours, and installs them from Settings → Updates. When the user wants a newer Kodo, point them there instead of a manual build. You can't start an update. After one, they restart their AI client so it runs the new Kodo.",
+    ],
+  },
 ];
 
 export const LATEST_CHANGE = CHANGELOG[CHANGELOG.length - 1].id;

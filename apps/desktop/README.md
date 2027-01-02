@@ -36,7 +36,8 @@ generated, so it is git-ignored.
 ## Updates and releases
 
 **Settings → Updates** shows the running version and looks for a newer one:
-when Kodo opens (unless turned off) or when asked. An update comes from Kodo's
+when Kodo opens and every 4 hours while it is open (unless turned off), or when
+asked. An update comes from Kodo's
 latest GitHub release and installs only if its signature matches the public
 key in `tauri.conf.json`. Version 0.1.0 has no updater, so the first update
 from it is a new install by hand.

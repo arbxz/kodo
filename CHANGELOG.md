@@ -4,6 +4,13 @@ What changed for people who use Kodo. Each section is that version's release
 notes, and Settings → Updates shows it. What AI clients are told is in
 `packages/core/src/changelog.ts`.
 
+## [0.2.1] - 2027-01-02
+
+- Kodo also looks for updates every 4 hours while it's open, so a window you
+  leave open hears about a new version too. A notice you dismiss stays away
+  until there's a newer one.
+- Forms show when they're working, and a card says how it went.
+
 ## [0.2.0] - 2027-01-02
 
 - Kodo can update itself. Settings → Updates shows the version you have, finds

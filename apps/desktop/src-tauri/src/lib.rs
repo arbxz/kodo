@@ -54,7 +54,18 @@ fn update_status(app: AppHandle) -> String {
 #[tauri::command]
 async fn check_update(app: AppHandle, pending: tauri::State<'_, PendingUpdate>) -> Result<Option<UpdateInfo>, String> {
     use tauri_plugin_updater::UpdaterExt;
-    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    // On Windows the installer starts and this process ends at once, with no
+    // Exit event, so the core is stopped here: it closes the database first.
+    let handle = app.clone();
+    let updater = app
+        .updater_builder()
+        .on_before_exit(move || {
+            stop(&handle);
+            handle.cleanup_before_exit();
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
     let info = update.as_ref().map(|u| UpdateInfo {
         version: u.version.clone(),
         notes: u.body.clone(),
@@ -65,8 +76,7 @@ async fn check_update(app: AppHandle, pending: tauri::State<'_, PendingUpdate>) 
 }
 
 /// Downloads and installs the update the last check found, then restarts into
-/// it. The core stops with the app, as it does on any quit: on Windows the
-/// installer ends this process, which closes the core's stdin.
+/// it. The core stops first, as it does on any quit.
 #[tauri::command]
 async fn install_update(app: AppHandle, pending: tauri::State<'_, PendingUpdate>) -> Result<(), String> {
     // Kept until it has worked, so a download that failed can be tried again.
@@ -396,6 +406,17 @@ mod tests {
         let script = chrome_script();
         assert!(!script.contains("__KODO_OS__"));
         assert!(script.contains(&format!("\"{}\" === \"macos\"", std::env::consts::OS)));
+    }
+
+    /// The board is a web page: it gets the title bar and the updater, never
+    /// files, a shell or the updater plugin's own commands.
+    #[test]
+    fn the_board_may_only_move_the_window_and_update_kodo() {
+        let capability: serde_json::Value = serde_json::from_str(include_str!("../capabilities/core-ui.json")).unwrap();
+        let granted: Vec<&str> = capability["permissions"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+        let own: Vec<&str> = granted.iter().copied().filter(|p| !p.starts_with("core:window:allow-")).collect();
+        assert_eq!(own, ["allow-update-status", "allow-check-update", "allow-install-update"]);
+        assert_eq!(capability["remote"]["urls"], serde_json::json!(["http://127.0.0.1:*/*"]));
     }
 
     #[test]

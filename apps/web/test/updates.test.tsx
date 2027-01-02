@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateNotice, Updates } from "../src/components/Updates";
 import { useStore } from "../src/store";
-import { useUpdates } from "../src/updates";
+import { CHECK_EVERY_MS, useUpdates } from "../src/updates";
 
 const fresh = useUpdates.getState();
 const info = { version: "0.3.0", notes: "Faster boards.", date: "2027-02-01" };
@@ -18,7 +18,10 @@ function desktop(commands: Record<string, () => unknown>, atLaunch = true) {
 }
 
 beforeEach(() => useUpdates.setState(fresh, true));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("updates", () => {
   it("shows nothing in a browser", async () => {
@@ -53,12 +56,39 @@ describe("updates", () => {
     await useUpdates.getState().start();
     expect(invoke).not.toHaveBeenCalledWith("check_update");
     render(<Updates />);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Check when Kodo opens" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /^Check when Kodo opens/ }));
     expect(fetch).toHaveBeenLastCalledWith("/api/settings/updates", expect.objectContaining({ method: "PUT", body: '{"check_at_launch":true}' }));
     expect(screen.getByRole("checkbox")).toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
     expect(screen.getByRole("button", { name: "Checking…" })).toHaveAttribute("aria-disabled", "true");
     expect(await screen.findByText("You have the latest version.")).toBeVisible();
+  });
+
+  it("looks again every few hours, and doesn't repeat a dismissed notice until there's a newer version", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let latest: typeof info | null = null;
+    const { invoke } = desktop({ update_status: () => "0.2.0", check_update: () => latest });
+    /** Four hours later, once the check that starts then has ended. */
+    const later = async () => {
+      vi.advanceTimersByTime(CHECK_EVERY_MS);
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    const checks = () => invoke.mock.calls.filter(([c]) => c === "check_update").length;
+    await useUpdates.getState().start();
+    expect(checks()).toBe(1);
+    latest = info;
+    await later();
+    expect(useUpdates.getState().notice).toBe(true);
+    useUpdates.getState().dismiss();
+    await later();
+    expect(checks()).toBe(3);
+    expect(useUpdates.getState().notice).toBe(false);
+    latest = { ...info, version: "0.4.0" };
+    await later();
+    expect(useUpdates.getState().notice).toBe(true);
+    await useUpdates.getState().setAtLaunch(false);
+    await later();
+    expect(checks()).toBe(4);
   });
 
   it("installs, and lets a failed install be tried again", async () => {
