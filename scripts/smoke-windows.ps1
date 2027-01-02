@@ -38,6 +38,17 @@ $page = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing
 if ($page.StatusCode -ne 200 -or $page.Content -notmatch "<title>Kodo") { throw "the core did not serve the board" }
 Write-Host "the board is served on port $port"
 
+# The window itself shows the board: its web view keeps a connection open for live changes.
+$view = $null
+foreach ($i in 1..30) {
+  $view = Get-NetTCPConnection -State Established -RemotePort $port -ErrorAction SilentlyContinue |
+    Where-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name -eq "msedgewebview2" } | Select-Object -First 1
+  if ($view) { break }
+  Start-Sleep 1
+}
+if (-not $view) { throw "the window never connected to the board" }
+Write-Host "the window is connected to the board"
+
 # The command Kodo records for Claude must start and answer.
 $mcp = Get-Content (Join-Path $env:KODO_DATA_DIR "mcp.json") -Raw | ConvertFrom-Json
 $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}'
