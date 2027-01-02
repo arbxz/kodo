@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore, type Notice } from "./store";
 
 /**
@@ -58,4 +58,40 @@ export function useAction() {
     }
   }, []);
   return { busy: (key: string) => running.has(key), run };
+}
+
+export type SaveState = "idle" | "saving" | "saved" | "failed";
+
+/**
+ * For a drawer whose fields save on their own, several in a row: it says how
+ * the latest went in one place instead of a card for each. A save that fails
+ * after the drawer has closed has no such place, so that one gets a card.
+ */
+export function useSaving(what: string) {
+  const [state, setState] = useState<SaveState>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  async function save(fn: () => Promise<unknown>): Promise<boolean> {
+    const mine = ++latest.current;
+    setError(null);
+    setState("saving");
+    try {
+      await atLeast(fn());
+      if (mine === latest.current) setState("saved");
+      return true;
+    } catch (e) {
+      if (!open.current) useStore.getState().notify({ key: `save-${what}`, tone: "failed", title: `${what} wasn't saved`, detail: words(e) });
+      setError(words(e));
+      if (mine === latest.current) setState("failed");
+      return false;
+    }
+  }
+  return { state, error, setError, save };
 }

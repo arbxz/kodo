@@ -4,14 +4,17 @@ import { Archive, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAction, words } from "../action";
 import { api, type Column, type Priority, type Project, type Todo } from "../api";
-import { ActionButton, dndA11y, ErrorLine } from "../components/ui";
+import { TodoDrawer } from "../components/TodoDrawer";
+import { ActionButton, dndA11y, ErrorLine, Excerpt } from "../components/ui";
 import { useData, useStore } from "../store";
 
-const TODO_A11Y = dndA11y("Alt with Left or Right arrow moves it to the next column.");
+const TODO_A11Y = dndA11y("The title opens it. Alt with Left or Right arrow moves it to the next column.");
 
 /** The personal board: To do, Doing, Done. */
 export function Todos() {
   const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
   const [due, setDue] = useState("");
   const [priority, setPriority] = useState<Priority>("med");
   const [project, setProject] = useState("");
@@ -43,6 +46,14 @@ export function Todos() {
       (e: unknown) => setError(words(e)),
     );
 
+  const archive = (t: Todo) =>
+    run(`archive-${t.id}`, () => api.post(`/todos/${t.id}/archive`, { confirm: true }), {
+      done: () => ({ title: "Todo archived", detail: `${t.title}. Undo is in Activity.`, link: { label: "See activity", page: "activity" } }),
+      failed: "The todo wasn't archived",
+      onError: setError,
+    });
+  const opened = data?.columns.flatMap((c) => c.todos).find((t) => t.id === open);
+
   function onDragEnd(e: DragEndEvent) {
     if (!e.over) return;
     const over = String(e.over.id);
@@ -67,7 +78,8 @@ export function Todos() {
           if (!title.trim()) return;
           // Priority and project stay as they were, for adding several alike.
           const said = title.trim();
-          void run("todo", () => api.post("/todos", { title: said, priority, ...(due ? { due } : {}), ...(project ? { project } : {}) }).then(() => (setTitle((now) => (now.trim() === said ? "" : now)), setDue(""))), {
+          const details = notes.trim();
+          void run("todo", () => api.post("/todos", { title: said, priority, ...(details ? { notes: details } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }).then(() => (setTitle((now) => (now.trim() === said ? "" : now)), setNotes((now) => (now.trim() === details ? "" : now)), setDue(""))), {
             done: () => ({ title: "Todo added", detail: said }),
             failed: "The todo wasn't added",
             onError: setError,
@@ -92,6 +104,7 @@ export function Todos() {
         <ActionButton type="submit" className="primary" icon={Plus} busy={busy("todo")} busyText="Adding…">
           Add
         </ActionButton>
+        <textarea aria-label="Description" placeholder="Description (optional)" rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </form>
       <ErrorLine error={error ?? loadError} />
       {data && (
@@ -112,14 +125,9 @@ export function Todos() {
                 c={c}
                 today={today}
                 names={names}
+                onOpen={setOpen}
                 archiving={(id) => busy(`archive-${id}`)}
-                onArchive={(t) =>
-                  void run(`archive-${t.id}`, () => api.post(`/todos/${t.id}/archive`, { confirm: true }), {
-                    done: () => ({ title: "Todo archived", detail: `${t.title}. Undo is in Activity.`, link: { label: "See activity", page: "activity" } }),
-                    failed: "The todo wasn't archived",
-                    onError: setError,
-                  })
-                }
+                onArchive={(t) => void archive(t)}
                 onStep={(id, dir) => {
                   const i = data.columns.findIndex((x) => x.id === c.id);
                   const to = data.columns[i + dir];
@@ -144,11 +152,22 @@ export function Todos() {
           </DragOverlay>
         </DndContext>
       )}
+      {opened && data && (
+        <TodoDrawer
+          key={opened.id}
+          t={opened}
+          columns={data.columns}
+          projects={projects ?? []}
+          archiving={busy(`archive-${opened.id}`)}
+          onArchive={() => void archive(opened).then((r) => r.ok && setOpen(null))}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }
 
-function TodoColumn({ c, today, names, archiving, onArchive, onStep }: { c: Column & { todos: Todo[] }; today: string; names: Map<string, string>; archiving: (id: string) => boolean; onArchive: (t: Todo) => void; onStep: (id: string, dir: -1 | 1) => void }) {
+function TodoColumn({ c, today, names, onOpen, archiving, onArchive, onStep }: { c: Column & { todos: Todo[] }; today: string; names: Map<string, string>; onOpen: (id: string) => void; archiving: (id: string) => boolean; onArchive: (t: Todo) => void; onStep: (id: string, dir: -1 | 1) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${c.id}` });
   return (
     <div className="col" role="group" aria-label={c.name}>
@@ -160,20 +179,20 @@ function TodoColumn({ c, today, names, archiving, onArchive, onStep }: { c: Colu
       </div>
       <div ref={setNodeRef} className={`col-body${isOver ? " over" : ""}`}>
         {c.todos.map((t) => (
-          <TodoCard key={t.id} t={t} today={today} project={t.project_id ? names.get(t.project_id) : undefined} archiving={archiving(t.id)} onArchive={() => onArchive(t)} onStep={(d) => onStep(t.id, d)} />
+          <TodoCard key={t.id} t={t} today={today} project={t.project_id ? names.get(t.project_id) : undefined} onOpen={() => onOpen(t.id)} archiving={archiving(t.id)} onArchive={() => onArchive(t)} onStep={(d) => onStep(t.id, d)} />
         ))}
       </div>
     </div>
   );
 }
 
-function TodoCard({ t, today, project, archiving, onArchive, onStep }: { t: Todo; today: string; project?: string; archiving: boolean; onArchive: () => void; onStep: (dir: -1 | 1) => void }) {
+function TodoCard({ t, today, project, onOpen, archiving, onArchive, onStep }: { t: Todo; today: string; project?: string; onOpen: () => void; archiving: boolean; onArchive: () => void; onStep: (dir: -1 | 1) => void }) {
   const drag = useDraggable({ id: t.id });
   const drop = useDroppable({ id: t.id });
   const overdue = t.due && t.due < today;
 
   return (
-    // A group, not a button: it holds the Archive button, and a button can't hold another.
+    // A group, not a button: it holds the title and Archive buttons, and a button can't hold another.
     // It takes focus so the keyboard can move it (see the disable at the top of the file).
     <div
       ref={(n) => {
@@ -196,9 +215,12 @@ function TodoCard({ t, today, project, archiving, onArchive, onStep }: { t: Todo
       }}
     >
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <span className="title">{t.title}</span>
+        <button className="title card-open" onClick={onOpen}>
+          {t.title}
+        </button>
         <ActionButton className="icon ghost" icon={Archive} busy={archiving} aria-label={`Archive ${t.title}`} onPointerDown={(e) => e.stopPropagation()} onClick={onArchive} />
       </div>
+      <Excerpt text={t.notes} />
       <TodoMeta t={t} today={today} project={project} />
     </div>
   );
@@ -209,6 +231,7 @@ function TodoFace({ t, today, project }: { t: Todo; today: string; project?: str
   return (
     <>
       <span className="title">{t.title}</span>
+      <Excerpt text={t.notes} />
       <TodoMeta t={t} today={today} project={project} />
     </>
   );

@@ -5,7 +5,7 @@ import { useAction } from "../action";
 import { api, type Board as BoardData, type Repo, type RepoStatus, type SecurityRow, type Ticket } from "../api";
 import { AddProject } from "../components/AddProject";
 import { TicketDrawer } from "../components/TicketDrawer";
-import { ActionButton, ago, Ci, dndA11y, ErrorLine, Mark, Scroller, Severity } from "../components/ui";
+import { ActionButton, ago, Ci, dndA11y, ErrorLine, Excerpt, Mark, Scroller, Severity } from "../components/ui";
 import { useData, useStore, type Tab } from "../store";
 import { SiteHealth } from "./SiteHealth";
 
@@ -327,6 +327,7 @@ function CardFace({ t, repos, epics }: { t: Ticket; repos: Repo[]; epics: BoardD
         </span>
       </div>
       <span className="title">{t.title}</span>
+      <Excerpt text={t.body} />
       {(t.is_blocked || repo || epic) && (
         <div className="meta">
           {t.is_blocked && (

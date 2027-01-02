@@ -1,15 +1,13 @@
-import { Archive, Check, Link2, Loader, Lock, X } from "lucide-react";
+import { Archive, Link2, Lock, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { atLeast, useAction, words } from "../action";
+import { useAction, useSaving } from "../action";
 import { api, type Board, type Repo, type Ticket } from "../api";
-import { ActionButton, ErrorLine, useModal } from "./ui";
+import { ActionButton, ErrorLine, Saving, useModal } from "./ui";
 
 /** One ticket: every field editable, links, and Archive. Saves field by field. */
 export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: string; board: Board; repos: Repo[]; onClose: () => void }) {
   const [t, setT] = useState<Ticket | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
-  const latest = useRef(0);
+  const { state, error, setError, save: run } = useSaving(ticketKey);
   const { busy, run: act } = useAction();
   const [linkKind, setLinkKind] = useState("blocks");
   const [linkKey, setLinkKey] = useState("");
@@ -22,53 +20,40 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
       setTitle(x.title);
       setBody(x.body);
     }, (e: Error) => setError(e.message));
-  }, [ticketKey, board]);
+  }, [ticketKey, board, setError]);
 
   const ref = useRef<HTMLElement>(null);
-  useModal(ref, onClose, t !== null);
 
-  /**
-   * Fields save on their own, several in a row, so the drawer says it in one
-   * place by the ticket's key instead of a card for each.
-   */
-  async function run(fn: () => Promise<unknown>): Promise<boolean> {
-    const mine = ++latest.current;
-    setError(null);
-    setState("saving");
-    try {
-      await atLeast(fn());
-      if (mine === latest.current) setState("saved");
-      return true;
-    } catch (e) {
-      setError(words(e));
-      if (mine === latest.current) setState("failed");
-      return false;
-    }
-  }
   const patch = (p: Record<string, unknown>) => run(() => api.patch(`/tickets/${ticketKey}`, p));
+
+  const saveTitle = () => t && title !== t.title && title.trim() && void patch({ title });
+  const saveBody = () => t && body !== t.body && void patch({ body });
+  // Escape and a click outside close without a blur, so what was typed is saved here too.
+  const close = () => {
+    saveTitle();
+    saveBody();
+    onClose();
+  };
+  useModal(ref, close, t !== null);
 
   if (!t) return null;
   const column = board.columns.find((c) => c.tickets.some((x) => x.key === t.key)) ?? board.columns.find((c) => c.id === t.column_id);
 
   return (
-    <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Ticket ${t.key}: ${t.title}`} ref={ref} tabIndex={-1}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <span className="row">
             <span className="label">{t.key}</span>
-            <span className="saving label" role="status">
-              {state === "saving" && <><Loader size={12} className="spin" aria-hidden="true" /> Saving…</>}
-              {state === "saved" && <><Check size={12} aria-hidden="true" /> Saved</>}
-              {state === "failed" && <><X size={12} aria-hidden="true" /> Not saved</>}
-            </span>
+            <Saving state={state} />
           </span>
-          <button className="icon ghost" aria-label="Close ticket" onClick={onClose}>
+          <button className="icon ghost" aria-label="Close ticket" onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
         <label className="field">
           <span className="sr-only">Title</span>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== t.title && title.trim() && void patch({ title })} style={{ fontSize: 18, fontWeight: 700 }} />
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} style={{ fontSize: 18, fontWeight: 700 }} />
         </label>
         <ErrorLine error={error} />
         {t.blocked_by.length > 0 && (
@@ -131,7 +116,7 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
         </label>
         <label className="field">
           <span className="label">Description (Markdown)</span>
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} onBlur={() => body !== t.body && void patch({ body })} />
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} onBlur={saveBody} />
         </label>
         <div className="stack">
           <span className="label">Links</span>

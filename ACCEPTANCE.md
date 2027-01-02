@@ -23,6 +23,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 ## 3. Todos and ideas
 - The `todos` board shall exist without any project. *(core test)*
 - A todo has a priority (low, med by default, high) and may be tied to a project; both are picked in the form when it is added. *(core and mcp tests, `pnpm e2e:ui`)*
+- A todo and a ticket show the start of their description on the card; a todo opens in a drawer to read and edit all of it, and text typed there is saved however the drawer is closed. *(web test, `pnpm e2e:ui`)*
 - `capture_idea` shall store text up to 10,000 characters with optional tags and project. *(mcp test)*
 
 ## 4. Code, CI, security
