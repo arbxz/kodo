@@ -6,7 +6,7 @@ desktop (1440 px) and phone (390 px) widths. Method: axe-core 4 with the
 drawer (`pnpm e2e:ui`), keyboard-only walkthroughs, the token contrast table
 below, and a review of the code against the criteria axe can't check.
 
-`pnpm e2e:ui` re-runs the automated half on every push to a PR. The manual
+`pnpm e2e:ui` re-runs the automated half; CI runs it only on a release. The manual
 half is the checklist at the end: walk it after a change to layout or
 interaction.
 

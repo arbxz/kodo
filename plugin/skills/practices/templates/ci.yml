@@ -1,11 +1,12 @@
-# CI (arbxz-practices): the same checks as the pre-push hook, plus the version check on PRs
-# into main and Lighthouse for web projects. Adjust node version, package manager and paths.
+# CI (arbxz-practices): the same checks as the pre-push hook, plus Lighthouse for web
+# projects. The hook also does the version check. Adjust node version, package manager and paths.
 name: CI
 
+# Runs on a release only: a pushed version tag. Branches, pull requests and main start
+# nothing, because GitHub Actions minutes are limited. Run the same checks locally first.
+# A monorepo tags per app (web-v1.2.3): use '*-v[0-9]+.[0-9]+.[0-9]+' there.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] }
 
 jobs:
   checks:
@@ -25,9 +26,6 @@ jobs:
       - name: Images, videos and other heavy files
         if: hashFiles('scripts/check-media.mjs') != ''
         run: node scripts/check-media.mjs
-      - name: Version went up
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        run: node scripts/check-version.mjs --base origin/main --head HEAD
       # web projects: keep this step and point staticDistDir in lighthouserc.json at the build output
       - name: Lighthouse
         if: hashFiles('lighthouserc.json') != ''

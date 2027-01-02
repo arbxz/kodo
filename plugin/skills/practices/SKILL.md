@@ -31,8 +31,10 @@ package manager, test runner, build command, and whether the project has a web f
    with a `prepare` script (`"prepare": "git config core.hooksPath .githooks"`) so every clone gets it after install.
    It runs typecheck, lint if present, tests and build, and on a push to `main` it also runs the version check.
    No husky or lefthook unless the project already uses one.
-3. **CI**: copy `templates/ci.yml` to `.github/workflows/ci.yml`. It runs the same checks on every push and PR,
-   the version check on PRs into `main`, and Lighthouse CI for web projects.
+3. **CI**: copy `templates/ci.yml` to `.github/workflows/ci.yml`. It runs the same checks, and Lighthouse CI
+   for web projects, only when a version tag is pushed. GitHub Actions minutes are limited, so no workflow runs
+   on branches, pull requests or `main`: change the triggers of any workflow another tool scaffolds to match.
+   Before a merge, run the checks locally.
 4. **Version check**: copy `templates/check-version.mjs` to `scripts/check-version.mjs`. It fails when the version
    on the branch is not higher than the one on `origin/main`.
 5. **Lighthouse** (web projects only): copy `templates/lighthouserc.json` to the repo root, set the URLs to the
@@ -221,5 +223,6 @@ say which one and why.
 
 ### Pre-push and CI
 
-Every project has the pre-push hook and the CI workflow from section A. Never bypass them with
-`--no-verify` unless the user asks for it for a specific push.
+Every project has the pre-push hook and the CI workflow from section A. CI runs only on a
+release, so the hook is what checks a push. Never bypass it with `--no-verify` unless the user asks for it
+for a specific push.
