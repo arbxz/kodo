@@ -44,8 +44,8 @@ Before finishing, it is asked once to update Kodo if it changed files without do
 /plugin install kodo@kodo
 ```
 
-The plugin also carries the `practices` and `security-check` skills (engineering standards and a security review
-that put their steps and findings on the board), and a `workflows` skill that records ship, deep-refactor and
+The plugin also carries the `practices`, `security-check` and `sensitive-check` skills (engineering standards, a security
+review, and a search for secrets and personal information, which put their steps and findings on the board), and a `workflows` skill that records ship, deep-refactor and
 humanizer work in Kodo. See [plugin/README.md](plugin/README.md). Remove a hand-added `kodo` server (`claude mcp remove kodo -s user`) so
 the tools don't appear twice.
 

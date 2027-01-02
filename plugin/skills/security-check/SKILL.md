@@ -47,8 +47,8 @@ Run them before reading code, so the review isn't spent on what a tool finds:
 
 - Dependency audit: `pnpm audit --prod` (or `npm audit`, `pip-audit`, `cargo audit`...). Kodo's
   `list_vulnerabilities` has the last audit per repo; `run_audit` refreshes it.
-- Committed secrets: `git ls-files` for `.env`, `.pem`, `id_rsa`, `credentials`, and `git grep -nE` for key patterns
-  (`sk_live`, `AKIA[0-9A-Z]{16}`, `-----BEGIN`, provider prefixes). Skip lock files.
+- Secrets and personal information: run the `kodo:sensitive-check` skill, which covers the files, every past commit and
+  the ignored files on disk. A working secret that was ever pushed is a High finding, even if it was deleted since.
 - Risky code: grep for `dangerouslySetInnerHTML`, `innerHTML`, `eval(`, `new Function`, `sql.raw` / raw query
   strings, `child_process`, open `redirect(` targets, `cors(` with `*`, `secure: false`.
 - Route guards: list every route per file next to its guard, and look for any route without one.

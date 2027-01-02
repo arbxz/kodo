@@ -1,7 +1,8 @@
 #!/bin/sh
 # Runs before every push (pnpm install points git here: core.hooksPath=.githooks).
 # 1. The commits being pushed carry no personal information (scripts/check-commits.mjs).
-# 2. Lint, build, typecheck and tests pass, the same order CI uses.
+# 2. They add no secrets and nobody's personal details (the practices skill's check-sensitive.mjs).
+# 3. Lint, build, typecheck and tests pass, the same order CI uses.
 # Skip only when asked to for a specific push: git push --no-verify.
 set -eu
 
@@ -24,6 +25,8 @@ if [ -n "$ranges" ]; then
   IFS=$old_ifs
   shift   # the empty field before the first |
   node scripts/check-commits.mjs "$@"
+  echo "pre-push: checking what they add for secrets and personal details"
+  node plugin/skills/practices/templates/check-sensitive.mjs --commits "$@"
 fi
 
 echo "pre-push: checking images, videos and other heavy files"
