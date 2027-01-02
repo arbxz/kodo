@@ -1,0 +1,59 @@
+# Kodo on Windows: the package tests, then the installer, installed and opened
+# on a real Windows machine before it is kept as a download. Unsigned for now,
+# so Windows SmartScreen warns the first time it runs.
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/windows.yml", "apps/**", "packages/**", "scripts/**", "package.json", "pnpm-lock.yaml"]
+  pull_request:
+    paths: [".github/workflows/windows.yml", "apps/**", "packages/**", "scripts/**", "package.json", "pnpm-lock.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - run: pnpm -r --no-bail test
+      # As in ci.yml: the resource glob must match a file.
+      - shell: bash
+        run: mkdir -p apps/desktop/src-tauri/runtime && touch apps/desktop/src-tauri/runtime/.placeholder
+      - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - run: pnpm --filter @kodo/desktop runtime
+      - run: pnpm --filter @kodo/desktop tauri build --bundles nsis
+      - name: Install it, open it, close it, uninstall it
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kodo-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            smoke/*
