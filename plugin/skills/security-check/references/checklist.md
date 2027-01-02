@@ -182,6 +182,8 @@ SP 800-63B-4 section) where there is one.
 - Only the reverse proxy is reachable; the database and API stay on the internal network. Containers don't run as
   root. Logs rotate.
 - Production refuses to start on development defaults (URLs, storage, mail, encryption keys).
+- No secrets or personal data in the repository or its history (`kodo:sensitive-check`). Any that were pushed have been
+  replaced.
 - Secrets only in an env file with `chmod 600`, with copies of encryption keys in a password manager, never in
   backups.
 - **Rate limits behind a CDN or proxy**: the app must read the real client IP from a trusted header (for example

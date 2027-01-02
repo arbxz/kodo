@@ -1,8 +1,24 @@
 #!/usr/bin/env sh
 # Pre-push checks (arbxz-practices). Installed with: git config core.hooksPath .githooks
 # Runs whichever of typecheck, lint, test and build the project defines, and on a push
-# to main also checks that the app version went up. Runs the media check if the project has it. Skip once with: git push --no-verify
+# to main also checks that the app version went up. Runs the media check and the secrets and personal info check
+# if the project has them. Skip once with: git push --no-verify
 set -e
+
+# git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin. Read them before anything else can.
+refs=$(cat)
+
+if [ -f scripts/check-sensitive.mjs ]; then
+  echo "pre-push: checking the new commits for secrets and personal information"
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$local_sha" in
+      # all zeros means a branch is being deleted. Otherwise: every commit no remote branch has yet
+      *[!0]*) node scripts/check-sensitive.mjs --commits "$local_sha --not --remotes" ;;
+    esac
+  done <<EOF
+$refs
+EOF
+fi
 
 if [ -f pnpm-lock.yaml ]; then PM=pnpm
 elif [ -f yarn.lock ]; then PM=yarn
@@ -25,7 +41,6 @@ if [ -f scripts/check-media.mjs ]; then
   node scripts/check-media.mjs
 fi
 
-# git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
     refs/heads/main|refs/heads/master|refs/heads/prod|refs/heads/production)
@@ -36,6 +51,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       fi
       ;;
   esac
-done
+done <<EOF
+$refs
+EOF
 
 echo "pre-push: all checks passed"

@@ -1,6 +1,6 @@
 ---
 name: practices
-description: "arbxz's working standards for every project, kept on Kodo's board: deep refactor after each phase, humanized writing, a version bump on every major push to main/prod, a real-data check so no mock or made-up data reaches prod, Lighthouse accessibility and performance budgets, a media check that optimizes heavy images, videos and other binaries or suggests how, automated tests for major work, pre-push hooks plus CI, and a compact after each phase. Use when starting or setting up a project, when finishing an implementation phase or a big coding session, before pushing or merging to main/prod (always run the real-data check then), before writing docs, commits, PR bodies or UI copy, when adding images, videos, fonts or other large files, or when the user says 'arbxz practices', 'end of phase', 'wrap up the phase' or 'ship it'."
+description: "arbxz's working standards for every project, kept on Kodo's board: deep refactor after each phase, humanized writing, a version bump on every major push to main/prod, a real-data check so no mock or made-up data reaches prod, Lighthouse accessibility and performance budgets, a media check that optimizes heavy images, videos and other binaries or suggests how, a check for secrets and personal information in files and commits, automated tests for major work, pre-push hooks plus CI, and a compact after each phase. Use when starting or setting up a project, when finishing an implementation phase or a big coding session, before pushing or merging to main/prod (always run the real-data check then), before writing docs, commits, PR bodies or UI copy, when adding images, videos, fonts or other large files, or when the user says 'arbxz practices', 'end of phase', 'wrap up the phase' or 'ship it'."
 ---
 
 # arbxz practices
@@ -43,9 +43,12 @@ package manager, test runner, build command, and whether the project has a web f
 6. **Media check**: copy `templates/check-media.mjs` to `scripts/check-media.mjs`; the hook and CI run it when it's
    there. Run it once and work through what it lists (section C, "Images, videos and other heavy files"), so the
    first push isn't blocked by old files. `--fix` needs `sharp` as a dev dependency for images and `ffmpeg` on PATH for MP4.
-7. **Tests**: if the project has no test runner, add the stack's usual one (Vitest for Vite/Astro/React,
+7. **Secrets and personal info check**: copy `templates/check-sensitive.mjs` to `scripts/check-sensitive.mjs`. The
+   hook then checks the commits in every push. Run the `kodo:sensitive-check` skill once for what's already in the
+   repo and its history.
+8. **Tests**: if the project has no test runner, add the stack's usual one (Vitest for Vite/Astro/React,
    Playwright for browser flows, pytest, XCTest...) with one real test, so later phases have somewhere to add tests.
-8. Add a short "Practices" section to the project's CLAUDE.md that points to this skill (`kodo:practices`),
+9. Add a short "Practices" section to the project's CLAUDE.md that points to this skill (`kodo:practices`),
    so future sessions load it.
 
 Run the hook and CI commands once locally before committing them, and report what passed.
@@ -65,23 +68,25 @@ can't run, say which one and why, and put the same line in a Kodo note on the ph
    uploads, admin tools, or personal data. Run the `kodo:security-check` skill, scoped to what changed plus
    what's still open in `docs/audits/`. Its findings are fixed (with tests) or written down, as Kodo tickets,
    before the phase closes. Skip it for phases that only change copy, styling or content, and say so.
-4. **Media check.** If the phase added or changed images, videos, fonts, other binaries or uploads, follow
+4. **Secrets and personal info.** Run `node scripts/check-sensitive.mjs` (section C, "Secrets and personal
+   information"). Nothing it finds goes to the remote until it's fixed or accepted.
+5. **Media check.** If the phase added or changed images, videos, fonts, other binaries or uploads, follow
    section C, "Images, videos and other heavy files". Do it before Lighthouse, since it moves the scores.
    Report what was optimized with before and after sizes, and give the suggestion for each file that wasn't.
    Skip it for phases that touched none of these, and say so.
-5. **Lighthouse** (web projects). Build, serve the production build, and run Lighthouse CI against the key
+6. **Lighthouse** (web projects). Build, serve the production build, and run Lighthouse CI against the key
    pages. It has to meet the budgets in section C. Fix failures before moving on, and report the scores
    (also in a note on the phase's ticket).
-6. **Writing pass.** Run the `humanizer:humanizer` skill over everything the phase wrote for people to read:
+7. **Writing pass.** Run the `humanizer:humanizer` skill over everything the phase wrote for people to read:
    README and docs, CLAUDE.md changes, UI copy, error messages, and the commit and PR text.
-7. **Real-data check** if this phase is headed for main or prod (section C, "Real data on prod"). Report
+8. **Real-data check** if this phase is headed for main or prod (section C, "Real data on prod"). Report
    where each new screen's data comes from. If anything shown to users is mock or made up, stop and ask
    the user before pushing, and flag the phase's ticket `needs_you` until they decide.
-8. **Version bump** if this phase is headed for main or prod (section C).
-9. **Commit** with a conventional message, and push only when the user asks.
-10. **Kodo.** Move the phase's ticket to the last column if everything above passed, else leave it where it is.
+9. **Version bump** if this phase is headed for main or prod (section C).
+10. **Commit** with a conventional message, and push only when the user asks.
+11. **Kodo.** Move the phase's ticket to the last column if everything above passed, else leave it where it is.
    `add_ticket_note` with what shipped, the checks' results and what's next. File anything left over as its own ticket.
-11. **Compact.** Claude can't run `/compact` itself. Finish by telling the user the phase is closed and that
+12. **Compact.** Claude can't run `/compact` itself. Finish by telling the user the phase is closed and that
    now is the time to run `/compact` (or to start a fresh session for the next phase), with a one-line
    summary worth keeping: what shipped, what's next, and any open decisions. Kodo's brief (`get_brief`) holds
    the rest, so the next session starts from it.
@@ -214,6 +219,22 @@ These are starting points. A project changes them in `media-budget.json` (`budge
    type, resizes and converts images on upload or through an image service, and serves them with long cache headers
    under names that change with the content. Run the script on a sample downloaded from the store. If the pipeline
    is missing, that's a suggestion and a ticket. Never rewrite or delete stored files without the user's go-ahead.
+
+### Secrets and personal information
+
+No password, key, token or private person's details goes into a commit, a ticket, a doc or a log. That covers
+API keys, private keys, database URLs with a password, `.env` files, database files, card and bank numbers, email
+addresses, phone numbers, and paths that show someone's user name.
+
+- `node scripts/check-sensitive.mjs` checks the files. The pre-push hook checks what each new commit adds, message
+  included, and blocks the push.
+- Secrets live in an ignored `.env`, with the names (never the values) in `.env.example`. Examples and tests use
+  made-up values and `example.com` addresses.
+- When it blocks something real, take it out of the commit itself (amend or rebase the unpushed commits). A second
+  commit that deletes the line still pushes the first one.
+- Something public on purpose, like a contact address on a site, goes in `allow` in `sensitive-allow.json` with a
+  reason. Ask the user first, and never accept a working secret.
+- For old commits and for files outside git, run `kodo:sensitive-check`.
 
 ### Tests
 
