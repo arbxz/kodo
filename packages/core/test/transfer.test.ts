@@ -115,6 +115,17 @@ describe("export and import", () => {
     assert.equal(third.repos(third.project("shop").id).length, 0);
   });
 
+  it("suggests a Windows export's folder in a form the remap then finds", async () => {
+    const { k, root } = await filled();
+    const text = JSON.stringify(k.exportData()).replaceAll(JSON.stringify(path.join(root, "shop")), JSON.stringify("C:\\code\\shop"));
+    const { k: other, root: newRoot } = kodo();
+    const from = (await other.importData(JSON.parse(text), { dryRun: true }, "ui")).repos.missing_parent!;
+    assert.equal(from, "C:\\code");
+    makeRepo(newRoot, "shop");
+    const report = await other.importData(JSON.parse(text), { remap: [{ from, to: newRoot }] }, "ui");
+    assert.deepEqual(report.repos.linked.map((r) => r.path), [path.join(newRoot, "shop")]);
+  });
+
   it("renames an imported project whose name is taken here", async () => {
     const { k, root } = await filled();
     const { k: other } = kodo({ allowedFolders: [root] });

@@ -7,7 +7,7 @@ import { Kodo, type KodoOptions } from "../../src/kodo.js";
 const dirs: string[] = [];
 
 export function tempDir(prefix = "kodo-test-"): string {
-  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   dirs.push(d);
   return d;
 }
