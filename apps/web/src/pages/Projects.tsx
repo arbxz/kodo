@@ -1,9 +1,10 @@
 import { Pin, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { words } from "../action";
 import { api, type Project, type SiteHealth, type TopTicket } from "../api";
 import { AddProject } from "../components/AddProject";
-import { ago, CATEGORIES, dndA11y, ErrorLine, Mark, Score } from "../components/ui";
+import { ActionButton, ago, CATEGORIES, dndA11y, ErrorLine, Mark, Score } from "../components/ui";
 import { useData, useStore } from "../store";
 
 interface Row extends Project {
@@ -54,7 +55,7 @@ export function summary(checks: RepoCheck[]): string {
 /** The home grid: one cell per project, "needs you" first. */
 export function Projects() {
   const go = useStore((s) => s.go);
-  const announce = useStore((s) => s.announce);
+  const { announce, notify } = useStore();
   const [adding, setAdding] = useState(false);
   const [checks, setChecks] = useState<Record<string, RepoCheck | "running">>({});
   const [checking, setChecking] = useState(false);
@@ -93,7 +94,7 @@ export function Projects() {
       announce(said);
       reload();
     } catch (e) {
-      announce(`Couldn't move ${p.name}: ${e instanceof Error ? e.message : String(e)}`);
+      notify({ key: "move", tone: "failed", title: `${p.name} wasn't moved`, detail: words(e) });
     }
   }
 
@@ -133,7 +134,7 @@ export function Projects() {
       announce(on ? `${p.name} pinned: it's listed first, with its top tickets.` : `${p.name} unpinned.`);
       reload();
     } catch (e) {
-      announce(`Couldn't change the pin: ${e instanceof Error ? e.message : String(e)}`);
+      notify({ key: "pin", tone: "failed", title: `The pin on ${p.name} wasn't changed`, detail: words(e) });
     }
   }
 
@@ -144,10 +145,12 @@ export function Projects() {
     announce(`Checking ${ids.length} repo${ids.length === 1 ? "" : "s"}${sites ? ` and ${sites} site${sites === 1 ? "" : "s"}` : ""}.`);
     setChecks(Object.fromEntries(ids.map((id) => [id, "running" as const])));
     const queue = [...ids];
+    let unread = 0;
     await Promise.all(
       Array.from({ length: Math.min(PARALLEL, ids.length) }, async () => {
         for (let id = queue.shift(); id; id = queue.shift()) {
           const result = await checkRepo(id).catch(() => ({ ...OK, errors: 1 }));
+          if (result.errors) unread++;
           setChecks((c) => ({ ...c, [id]: result }));
         }
       }),
@@ -163,7 +166,9 @@ export function Projects() {
     }
     setChecking(false);
     reload();
-    announce(`Checks finished for ${ids.length} repo${ids.length === 1 ? "" : "s"}${sites ? ` and ${sites} site${sites === 1 ? "" : "s"}` : ""}.`);
+    const what = `${ids.length} repo${ids.length === 1 ? "" : "s"}${sites ? ` and ${sites} site${sites === 1 ? "" : "s"}` : ""}`;
+    if (unread) notify({ key: "checks", tone: "failed", title: "Some checks didn't finish", detail: `${unread} of ${what} couldn't be checked. The project cards say which.` });
+    else notify({ key: "checks", tone: "done", title: "Checks finished", detail: `${what}.` });
   }
 
   function cardCheck(p: Row): { text: string; running: boolean } | null {
@@ -182,9 +187,9 @@ export function Projects() {
         <h1>Projects</h1>
         <div className="row">
           {data && data.some((p) => p.repoIds.length) && (
-            <button onClick={() => checkAll(data)} disabled={checking} title="Fetch, read CI and audit dependencies in every repo, then run Lighthouse on every site. Kodo also runs these every day at 09:00.">
-              <RefreshCw size={14} aria-hidden="true" className={checking ? "spin" : undefined} /> {checking ? "Checking…" : "Run checks"}
-            </button>
+            <ActionButton icon={RefreshCw} busy={checking} busyText="Checking…" onClick={() => void checkAll(data)} title="Fetch, read CI and audit dependencies in every repo, then run Lighthouse on every site. Kodo also runs these every day at 09:00.">
+              Run checks
+            </ActionButton>
           )}
           <button className="primary" onClick={() => setAdding(true)}>
             <Plus size={14} aria-hidden="true" /> Add project

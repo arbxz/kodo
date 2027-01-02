@@ -1,16 +1,16 @@
 import { Archive, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { useSaving } from "../action";
 import { api, type Column, type Project, type Todo } from "../api";
-import { ErrorLine, useDraft, useModal } from "./ui";
+import { ActionButton, ErrorLine, Saving, useDraft, useModal } from "./ui";
 
 /** One todo: every field editable, with room for details. Saves field by field, like the ticket drawer. */
-export function TodoDrawer({ t, columns, projects, onArchive, onClose }: { t: Todo; columns: Column[]; projects: Project[]; onArchive: () => void; onClose: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const patch = (p: Record<string, unknown>) => {
-    setError(null);
-    api.patch(`/todos/${t.id}`, p).catch((e: Error) => setError(e.message));
-  };
-  const title = useDraft(t.title, (v) => v.trim() && patch({ title: v.trim() }));
+export function TodoDrawer({ t, columns, projects, archiving, onArchive, onClose }: { t: Todo; columns: Column[]; projects: Project[]; archiving: boolean; onArchive: () => void; onClose: () => void }) {
+  const { state, error, save } = useSaving("The todo");
+  const patch = (p: Record<string, unknown>) => void save(() => api.patch(`/todos/${t.id}`, p));
+  const title = useDraft(t.title, (v) => {
+    if (v.trim()) patch({ title: v.trim() });
+  });
   const notes = useDraft(t.notes, (v) => patch({ notes: v }));
 
   // Escape and a click outside close without a blur, so what was typed is saved here too.
@@ -26,7 +26,10 @@ export function TodoDrawer({ t, columns, projects, onArchive, onClose }: { t: To
     <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Todo: ${t.title}`} ref={ref} tabIndex={-1}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <span className="label">Todo</span>
+          <span className="row">
+            <span className="label">Todo</span>
+            <Saving state={state} />
+          </span>
           <button className="icon ghost" aria-label="Close todo" onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
@@ -76,9 +79,9 @@ export function TodoDrawer({ t, columns, projects, onArchive, onClose }: { t: To
           <textarea rows={16} maxLength={5000} value={notes.value} onChange={(e) => notes.set(e.target.value)} onBlur={notes.save} />
         </label>
         <div className="row" style={{ marginTop: "auto", justifyContent: "flex-end" }}>
-          <button onClick={onArchive}>
-            <Archive size={14} aria-hidden="true" /> Archive
-          </button>
+          <ActionButton icon={Archive} busy={archiving} busyText="Archiving…" onClick={onArchive}>
+            Archive
+          </ActionButton>
         </div>
       </aside>
     </div>

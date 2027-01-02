@@ -1,9 +1,10 @@
-import { Download, FileJson, Upload } from "lucide-react";
+import { Download, FileJson, FileSearch, Upload } from "lucide-react";
 import { useState } from "react";
+import { useAction, words } from "../action";
 import { api } from "../api";
 import { useStore } from "../store";
 import { Browse } from "./Browse";
-import { ErrorLine } from "./ui";
+import { ActionButton, ErrorLine } from "./ui";
 
 /** What the core's import says it did, or would do on a dry run. */
 export interface ImportReport {
@@ -67,64 +68,63 @@ export function ImportPreview({ report }: { report: ImportReport }) {
 
 /** Settings → Move your data: save everything to a file, or add a file from another Kodo. */
 export function Transfer() {
-  const announce = useStore((s) => s.announce);
+  const { busy, run } = useAction();
   const [exportFolder, setExportFolder] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
 
   const [file, setFile] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [report, setReport] = useState<ImportReport | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const reading = busy("import-check");
+  const importing = busy("import");
 
   async function save(folder: string) {
-    setExportError(null);
     setSaved(null);
-    setExporting(true);
-    try {
-      const { path } = await api.post<{ path: string }>("/export", { folder });
-      setSaved(path);
-      announce(`Exported to ${path}.`);
-    } catch (e) {
-      setExportError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setExporting(false);
-    }
+    const r = await run("export", () => api.post<{ path: string }>("/export", { folder }), {
+      done: ({ path }) => ({ title: "Export saved", detail: path }),
+      failed: "The export wasn't saved",
+      onError: setExportError,
+    });
+    if (r.ok) setSaved(r.value.path);
   }
 
   async function check(path: string, dryRun: boolean) {
-    setImportError(null);
-    setBusy(true);
-    try {
-      const remap = from.trim() && to.trim() ? [{ from: from.trim(), to: to.trim() }] : undefined;
-      const r = await api.post<ImportReport>("/import", { path, dry_run: dryRun, ...(remap ? { remap } : {}) });
-      setReport(r);
-      if (dryRun && r.repos.missing_parent && !from) setFrom(r.repos.missing_parent);
-      announce(dryRun ? `Checked. ${summary(r)}` : `Import done. ${summary(r)}`);
-    } catch (e) {
-      setReport(null);
-      setImportError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+    // One at a time: a check and an import read the same file into the same report.
+    if (reading || importing) return;
+    const remap = from.trim() && to.trim() ? [{ from: from.trim(), to: to.trim() }] : undefined;
+    const r = await run(dryRun ? "import-check" : "import", () => api.post<ImportReport>("/import", { path, dry_run: dryRun, ...(remap ? { remap } : {}) }), {
+      done: (x) => (dryRun ? { title: "File checked, nothing added yet", detail: summary(x) } : { title: "Import done", detail: summary(x), link: { label: "See projects", page: "projects" } }),
+      failed: dryRun ? "The file couldn't be checked" : "The import didn't go through",
+      onError: setImportError,
+    });
+    if (!r.ok) return setReport(null);
+    setReport(r.value);
+    // The card about the check has done its job once the import is in.
+    if (!dryRun) useStore.getState().clearNotice("import-check");
+    if (dryRun && r.value.repos.missing_parent && !from) setFrom(r.value.repos.missing_parent);
   }
 
-  function chooseFile() {
+  async function chooseFile() {
+    if (choosing) return;
     setImportError(null);
-    api.post<{ path: string | null }>("/pick-file").then(
-      ({ path }) => {
-        if (!path) return;
-        setFile(path);
-        setReport(null);
-        setFrom("");
-        setTo("");
-        void check(path, true);
-      },
-      (e: Error) => setImportError(e.message),
-    );
+    setChoosing(true);
+    try {
+      const { path } = await api.post<{ path: string | null }>("/pick-file");
+      if (!path) return;
+      setFile(path);
+      setReport(null);
+      setFrom("");
+      setTo("");
+      void check(path, true);
+    } catch (e) {
+      setImportError(words(e));
+    } finally {
+      setChoosing(false);
+    }
   }
 
   return (
@@ -145,9 +145,9 @@ export function Transfer() {
       >
         <input type="text" aria-label="Folder to save the export in" placeholder="~/Desktop" value={exportFolder} onChange={(e) => setExportFolder(e.target.value)} />
         <Browse label="Choose folder and export" onError={setExportError} onPick={(p) => { setExportFolder(p); void save(p); }} />
-        <button type="submit" disabled={exporting}>
-          <Download size={14} aria-hidden="true" /> {exporting ? "Exporting…" : "Export"}
-        </button>
+        <ActionButton type="submit" icon={Download} busy={busy("export")} busyText="Exporting…">
+          Export
+        </ActionButton>
       </form>
       <ErrorLine error={exportError} />
       {saved && (
@@ -175,12 +175,12 @@ export function Transfer() {
             setReport(null);
           }}
         />
-        <button type="button" onClick={chooseFile}>
-          <FileJson size={14} aria-hidden="true" /> Choose file
-        </button>
-        <button type="submit" disabled={busy}>
-          {busy ? "Checking…" : "Check file"}
-        </button>
+        <ActionButton icon={FileJson} busy={choosing} busyText="Choosing…" onClick={() => void chooseFile()}>
+          Choose file
+        </ActionButton>
+        <ActionButton type="submit" icon={FileSearch} busy={reading} busyText="Checking…">
+          Check file
+        </ActionButton>
       </form>
       <ErrorLine error={importError} />
       {report && (
@@ -207,17 +207,17 @@ export function Transfer() {
               </div>
               <div className="row wrap">
                 <Browse label="Choose that folder" onError={setImportError} onPick={setTo} />
-                <button type="submit" disabled={busy || !from.trim() || !to.trim()}>
+                <ActionButton type="submit" icon={FileSearch} busy={reading} busyText="Checking…" disabled={!from.trim() || !to.trim()}>
                   Check again
-                </button>
+                </ActionButton>
               </div>
             </form>
           )}
           {report.dry_run && (
             <div className="row">
-              <button type="button" className="primary" disabled={busy} onClick={() => void check(file.trim(), false)}>
-                <Upload size={14} aria-hidden="true" /> Import
-              </button>
+              <ActionButton className="primary" icon={Upload} busy={importing} busyText="Importing…" onClick={() => void check(file.trim(), false)}>
+                Import
+              </ActionButton>
             </div>
           )}
         </>

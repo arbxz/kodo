@@ -1,5 +1,6 @@
-import { Check, CircleDashed, Loader, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Check, CircleDashed, Loader, X, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from "react";
+import type { SaveState } from "../action";
 import type { CiRun, SiteCategory } from "../api";
 
 export function Mark() {
@@ -142,6 +143,41 @@ export function Excerpt({ text }: { text: string }) {
     .replace(/\s+/g, " ")
     .trim();
   return plain ? <span className="excerpt clamp">{plain}</span> : null;
+}
+
+/**
+ * A button for something that takes a moment: while `busy` its icon is the
+ * spinner and its words say what is happening. It stays focusable (so the
+ * keyboard doesn't lose its place), and a press then does nothing.
+ */
+export function ActionButton({ busy, busyText, icon: Icon, size = 14, onClick, children, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { busy: boolean; busyText?: string; icon?: LucideIcon; size?: number }) {
+  const Shown = busy ? Loader : Icon;
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={`${className}${busy ? " busy" : ""}`.trim() || undefined}
+      aria-disabled={busy || undefined}
+      onClick={(e) => {
+        if (busy) e.preventDefault();
+        else onClick?.(e);
+      }}
+    >
+      {Shown && <Shown size={size} aria-hidden="true" className={busy ? "spin" : undefined} />}
+      {busy && busyText ? busyText : children}
+    </button>
+  );
+}
+
+/** What a drawer says by its name while its fields save one after another (`useSaving`). */
+export function Saving({ state }: { state: SaveState }) {
+  return (
+    <span className="saving label" role="status">
+      {state === "saving" && <><Loader size={12} className="spin" aria-hidden="true" /> Saving…</>}
+      {state === "saved" && <><Check size={12} aria-hidden="true" /> Saved</>}
+      {state === "failed" && <><X size={12} aria-hidden="true" /> Not saved</>}
+    </span>
+  );
 }
 
 export function ErrorLine({ error }: { error: string | null }) {

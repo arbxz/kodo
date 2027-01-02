@@ -175,6 +175,14 @@ export function routes(k: Kodo, opts: { pickFolder?: () => Promise<string | null
       if (!Array.isArray(body.folders)) throw new KodoError("invalid", "folders must be a list of paths.");
       return k.setAllowedFolders(body.folders as string[]);
     }),
+    // Whether the desktop app looks for a newer Kodo when it opens. Kept here because
+    // the page's own storage goes with its port, which changes at each launch.
+    route("GET", "/settings/updates", () => ({ check_at_launch: k.getSetting<boolean>("check_for_updates", true) })),
+    route("PUT", "/settings/updates", ({ body }) => {
+      if (typeof body.check_at_launch !== "boolean") throw new KodoError("invalid", "check_at_launch must be true or false.");
+      k.setSetting("check_for_updates", body.check_at_launch);
+      return { check_at_launch: body.check_at_launch };
+    }),
   ];
 }
 

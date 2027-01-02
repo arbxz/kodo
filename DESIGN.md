@@ -28,6 +28,8 @@ From `docs/oriie-MASTER.md` (copy of arbxz/oriie `design-system/oriie/MASTER.md`
 | CI status | Lucide `check` "Passed" ink; `x` "Failed" `--danger`; spinner "Running"; `circle-dashed` "Unknown" `--text-dim`. |
 | Blocked ticket | Lucide `lock` + "Blocked by KODO-7"; card's left edge a 3px hatched ink rule. |
 | Card | paper, 1px `--line-strong`, key in mono 11, title 13; selected = cobalt outline; dragged = hard offset shadow `6px 6px 0 rgba(40,40,40,.1)`. |
+| Button at work | its icon becomes the spinner (Lucide `loader`) and its words say what is happening ("Exporting…"), for at least 500 ms so a fast action can be seen. |
+| Result card | bottom right, `--panel-2` with a 1px ink border and the hard offset shadow; Lucide `check`, or `triangle-alert` in `--danger` for a failure. Title, one line of detail, at most one link. 8 s, held while hovered or focused; at most three. |
 | Project mark | a 6×6 vermilion square before the project name, as oriie's pane tags. |
 
 ## Wireframes (rough is fine — layout intent)

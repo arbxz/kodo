@@ -181,7 +181,8 @@ function commonParent(paths: string[]): string | null {
     while (i < n && i < s.length && s[i] === first[i]) i++;
     n = i;
   }
-  const out = first.slice(0, n).join("/");
+  // In the paths' own style: applyRemap matches it against them as written.
+  const out = first.slice(0, n).join(paths[0].includes("\\") ? "\\" : "/");
   return out && out !== "/" ? out : null;
 }
 

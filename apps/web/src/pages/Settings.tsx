@@ -1,10 +1,12 @@
 import { ClipboardCopy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useAction } from "../action";
 import { api } from "../api";
 import { useStore } from "../store";
 import { Browse } from "../components/Browse";
-import { ErrorLine } from "../components/ui";
+import { ActionButton, ErrorLine } from "../components/ui";
 import { Transfer } from "../components/Transfer";
+import { Updates } from "../components/Updates";
 
 interface McpLaunch {
   command: string;
@@ -16,14 +18,14 @@ const quote = (a: string) => (/^[\w./:@-]+$/.test(a) ? a : `'${a.replace(/'/g, "
 const codeCommand = (m: McpLaunch) => ["claude mcp add kodo --", m.command, ...m.args].map((a, i) => (i === 0 ? a : quote(a))).join(" ");
 
 function Copy({ text, what }: { text: string; what: string }) {
-  const announce = useStore((s) => s.announce);
+  const notify = useStore((s) => s.notify);
   return (
     <button
       type="button"
       onClick={() =>
         navigator.clipboard.writeText(text).then(
-          () => announce(`${what} copied.`),
-          () => announce(`Couldn't copy the ${what.toLowerCase()}. Select it and copy instead.`),
+          () => notify({ key: "copy", tone: "done", title: `${what} copied` }),
+          () => notify({ key: "copy", tone: "failed", title: `Couldn't copy the ${what.toLowerCase()}`, detail: "Select it and copy instead." }),
         )
       }
     >
@@ -56,12 +58,13 @@ export function OtherApps() {
   );
 }
 
-/** Allowed folders, how to connect Claude, the other apps, and moving data to another computer. */
+/** Updates (desktop app), allowed folders, how to connect Claude, the other apps, and moving data to another computer. */
 export function Settings() {
   const [folders, setFolders] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const { busy, run } = useAction();
   const [mcp, setMcp] = useState<McpLaunch | null>(null);
   useEffect(() => {
     api.get<{ mcp: McpLaunch | null }>("/connect").then((c) => setMcp(c.mcp), () => setMcp(null));
@@ -70,16 +73,22 @@ export function Settings() {
     api.get<string[]>("/settings/folders").then(setFolders, (e: Error) => setError(e.message));
   }, []);
 
-  async function save(next: string[]) {
-    setError(null);
-    setSaved(false);
-    try {
-      setFolders(await api.put<string[]>("/settings/folders", { folders: next }));
-      setDraft("");
-      setSaved(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+  async function save(next: string[], what: "allow" | "remove", folder: string) {
+    // The whole list is saved each time, so one change finishes before the next starts.
+    const r = await run("folders", () => api.put<string[]>("/settings/folders", { folders: next }), {
+      done: () => ({ title: what === "allow" ? "Folder allowed" : "Folder removed", detail: folder }),
+      failed: what === "allow" ? "The folder wasn't allowed" : "The folder wasn't removed",
+      onError: setError,
+    });
+    if (!r.ok) return;
+    setFolders(r.value);
+    if (what === "allow") setDraft("");
+  }
+
+  function allow(folder: string) {
+    if (!folder) return;
+    setRemoving(null);
+    void save([...folders, folder], "allow", folder);
   }
 
   return (
@@ -88,15 +97,25 @@ export function Settings() {
         <h1>Settings</h1>
       </div>
       <div className="stack">
+        <Updates />
+
         <h3 className="label">Allowed folders</h3>
         <p className="dim">Kodo only reads repos inside these folders, and so does Claude through MCP.</p>
         <ul className="list">
           {folders.map((f) => (
             <li key={f}>
               <span className="mono">{f}</span>
-              <button className="icon" aria-label={`Remove ${f}`} onClick={() => void save(folders.filter((x) => x !== f))}>
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
+              <ActionButton
+                className="icon"
+                icon={Trash2}
+                busy={busy("folders") && removing === f}
+                disabled={busy("folders") && removing !== f}
+                aria-label={`Remove ${f}`}
+                onClick={() => {
+                  setRemoving(f);
+                  void save(folders.filter((x) => x !== f), "remove", f);
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -104,17 +123,16 @@ export function Settings() {
           className="row wrap"
           onSubmit={(e) => {
             e.preventDefault();
-            if (draft.trim()) void save([...folders, draft.trim()]);
+            allow(draft.trim());
           }}
         >
           <input type="text" aria-label="Folder to allow" placeholder="~/code" value={draft} onChange={(e) => setDraft(e.target.value)} />
-          <Browse label="Browse and allow" onError={setError} onPick={(p) => void save([...folders, p])} />
-          <button type="submit">
-            <Plus size={14} aria-hidden="true" /> Allow folder
-          </button>
+          <Browse label="Browse and allow" onError={setError} onPick={allow} />
+          <ActionButton type="submit" icon={Plus} busy={busy("folders") && removing === null} busyText="Saving…">
+            Allow folder
+          </ActionButton>
         </form>
         <ErrorLine error={error} />
-        {saved && <p role="status" className="dim">Saved.</p>}
 
         <h3 className="label" style={{ marginTop: 24 }}>Connect Claude</h3>
         <p className="dim">

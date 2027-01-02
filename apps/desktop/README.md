@@ -33,6 +33,31 @@ core and the MCP server into one file each with esbuild, and copies the built
 web UI, into `src-tauri/runtime/`, which ships as an app resource. It is
 generated, so it is git-ignored.
 
+## Updates and releases
+
+**Settings → Updates** shows the running version and looks for a newer one:
+when Kodo opens (unless turned off) or when asked. An update comes from Kodo's
+latest GitHub release and installs only if its signature matches the public
+key in `tauri.conf.json`. Version 0.1.0 has no updater, so the first update
+from it is a new install by hand.
+
+To release:
+
+1. Raise the version in every file listed in `scripts/release-notes.mjs`, and
+   add its section to `CHANGELOG.md`. Merge to `main`.
+2. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+`.github/workflows/release.yml` checks the versions, builds and signs the
+Windows installer and both macOS builds, opens the Windows one on a real
+Windows machine, and only then publishes the release. Started by hand instead
+(Actions → release → Run workflow), it builds and tests and publishes nothing.
+
+Signing uses the `TAURI_SIGNING_PRIVATE_KEY` repository secret. If that key is
+lost, installed copies refuse every later update, so keep a backup.
+
+The installers themselves are not signed with a Windows or Apple certificate
+yet, so a first install shows each system's warning.
+
 ## Connect Claude
 
 **Settings → Connect Claude** shows the exact command for Claude Code and the
@@ -57,7 +82,7 @@ script draws Windows 11 style caption buttons.
 ## Security
 
 The UI is loaded from `http://127.0.0.1:<port>` and gets only the window's
-title bar controls (drag, minimize, maximize, close; `capabilities/core-ui.json`):
+title bar controls (drag, minimize, maximize, close) and the three update commands (`capabilities/core-ui.json`):
 no file, shell or other Tauri access. The bundled loading page has the default
 core permissions plus the same controls. The window refuses to navigate anywhere but that page and the
 local core: CI and advisory links open in your browser, and only `http` and

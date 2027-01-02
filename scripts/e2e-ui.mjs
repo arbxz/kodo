@@ -47,7 +47,7 @@ const ok = (msg) => console.log(`  ok   ${msg}`);
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kodo-e2e-ui-")));
 const code = path.join(tmp, "code");
-const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
+const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
 for (const name of ["billing-service-with-a-long-name", "web"]) {
   const dir = path.join(code, name);
   fs.mkdirSync(dir, { recursive: true });
@@ -298,11 +298,65 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
       () => fail("dragging a todo onto Doing did not move it"),
     );
   }
+  // The desktop app's updater, with the app's side stood in for: a newer version exists.
+  const app = await context.newPage();
+  await app.setViewportSize(viewport);
+  await app.addInitScript(() => {
+    const answers = { update_status: "0.0.1", check_update: { version: "9.9.9", notes: "- A newer Kodo.", date: "2027-01-02" } };
+    window.__TAURI_INTERNALS__ = { invoke: async (command) => answers[command] };
+  });
+  await app.goto(url);
+  await app.getByText("Kodo 9.9.9 is available.", { exact: true }).waitFor();
+  await axe(app, `update notice, ${label}`);
+  if (process.env.KODO_SHOTS) await app.screenshot({ path: path.join(process.env.KODO_SHOTS, `update-notice-${label}.png`) });
+  await app.getByRole("button", { name: "See the update" }).click();
+  await app.getByRole("button", { name: "Install and restart" }).waitFor();
+  await axe(app, `Settings with an update, ${label}`);
+  if (process.env.KODO_SHOTS) await app.screenshot({ path: path.join(process.env.KODO_SHOTS, `update-settings-${label}.png`) });
+  await app.close();
+
   for (const p of ["Ideas", "Activity", "Settings"]) {
     await nav(page, p);
     await page.getByRole("heading", { name: p, exact: true }).waitFor();
     await axe(page, `${label} ${p.toLowerCase()}`);
   }
+
+  // Export and import say they're working long enough to be seen, then how they went.
+  const shot = (name) => process.env.KODO_SHOTS && page.screenshot({ path: path.join(process.env.KODO_SHOTS, `${name}-${label}.png`) });
+  const cards = page.getByRole("region", { name: "Notifications" });
+  const said = (t) => page.waitForFunction((x) => document.querySelector('[aria-live="polite"]')?.textContent?.includes(x), t, { timeout: 3000 }).then(() => true, () => false);
+  await page.getByLabel("Folder to save the export in").fill(path.join(tmp, "nowhere"));
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await cards.getByText("The export wasn't saved").waitFor({ timeout: 5000 }).then(() => ok("a failed export says so in a card"), () => fail("a failed export shows no card"));
+  await shot("export-failed");
+  // The browser logs that refused request; it is the only error expected here.
+  const refused = errors.findIndex((e) => /status of 404/.test(e));
+  if (refused >= 0) errors.splice(refused, 1);
+  await axe(page, `${label} a failure card`);
+  await page.getByLabel("Folder to save the export in").fill(code);
+  const exportAt = Date.now();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Exporting…" }).waitFor();
+  await shot("exporting");
+  await cards.getByText("Export saved").waitFor({ timeout: 5000 }).catch(() => {});
+  const held = Date.now() - exportAt;
+  if (held >= 500 && (await said("Export saved.")) && !(await cards.getByText("The export wasn't saved").count())) ok(`exporting shows its spinner for ${held} ms, then a card, which is announced`);
+  else fail(`export feedback: ${held} ms, cards read "${await cards.innerText().catch(() => "")}"`);
+  await shot("export-saved");
+  const exported = fs.readdirSync(code).find((f) => f.endsWith(".json"));
+  await page.getByLabel("Export file to import").fill(path.join(code, exported));
+  await page.getByRole("button", { name: "Check file" }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "Importing…" }).waitFor();
+  await shot("importing");
+  await cards.getByText("Import done").waitFor({ timeout: 5000 }).then(() => ok("an import ends with a card"), () => fail("an import shows no card when it ends"));
+  await shot("import-done");
+  await axe(page, `${label} a result card`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail(`${label}: the cards make the page scroll sideways`);
+  while (await cards.getByRole("button", { name: "Dismiss" }).count()) await cards.getByRole("button", { name: "Dismiss" }).first().click();
+  if (await page.evaluate(() => document.activeElement?.id === "main")) ok("dismissing a card leaves focus on the page");
+  else fail("dismissing a card loses focus");
+  fs.rmSync(path.join(code, exported));
 
   // An AI client connects, calls tools and leaves; the page follows without a reload.
   const chip = page.locator(".ai-chip");

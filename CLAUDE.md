@@ -28,7 +28,7 @@ The non-negotiables are in `CONSTITUTION.md`; read it first. Operationally:
 - `packages/mcp/` — MCP server, tool catalog, argument validation
 - `plugin/` — the Claude Code plugin (marketplace in `.claude-plugin/`): skills, hooks, and `scripts/kodo.mjs`, which runs the installed `kodo-mcp` (found via `mcp.json` the sidecar writes in the data folder). Hook logic is `packages/mcp/src/hook.ts` (`kodo-mcp hook <event>`)
 - `apps/web/` — React UI, served by the core (`pnpm start`)
-- `apps/desktop/` — Tauri shell (v0.4): starts the bundled core with the user's Node, opens its URL, stops it on quit (`KODO_EXIT_WITH_STDIN`). `scripts/bundle-desktop.mjs` makes `src-tauri/runtime/`. `cargo test` in `src-tauri`
+- `apps/desktop/` — Tauri shell (v0.4): starts the bundled core with the user's Node, opens its URL, stops it on quit (`KODO_EXIT_WITH_STDIN`). `scripts/bundle-desktop.mjs` makes `src-tauri/runtime/`. `cargo test` in `src-tauri`. Updates: `update_status`, `check_update` and `install_update` in `lib.rs`, the page's side in `apps/web/src/updates.ts`
 - `research/`, `docs/` — dossier and design master
 
 ## Verification (run after changes)
@@ -48,6 +48,7 @@ The pre-push hook (`.githooks/pre-push`) runs `scripts/check-commits.mjs` on the
 WCAG 2.1 AA is the bar; `docs/a11y-audit.md` is the audit and `pnpm e2e:ui` holds it. When adding UI:
 - Modals use `Dialog` or `useModal` from `components/ui.tsx` (focus in, Tab trapped, Escape, focus back).
 - Say what changed with `useStore().announce(...)` (one polite live region in `App.tsx`), not a `role="status"` per item.
+- Anything that saves, runs or removes goes through `useAction` (`action.ts`) with an `ActionButton`: the button shows the spinner for at least half a second, then a card in the corner (`components/Notices.tsx`) says how it went. The card announces itself, so don't `announce` as well. Skip the card only where the result is under the pointer or focus (a moved card, a pin) or fields save one after another (the ticket drawer's "Saved").
 - Anything that scrolls sideways goes in `Scroller` so the keyboard can reach it.
 - A clickable card is a real `button` or a stretched link (`.cell-link`), never a `div` with `onClick`.
 - Status needs a word, not only a colour (`Severity`, `Ci`).

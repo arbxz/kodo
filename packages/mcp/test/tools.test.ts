@@ -215,7 +215,7 @@ describe("projects and code", () => {
   it("refuses folders outside the allowed ones", async () => {
     const { call } = await demo();
     assert.equal((await call("find_repos", { path: "/" })).data.error, "path_not_allowed");
-    assert.equal((await call("add_project", { name: "Etc", repos: ["/etc"] })).data.error, "path_not_allowed");
+    assert.equal((await call("add_project", { name: "Etc", repos: [tempDir()] })).data.error, "path_not_allowed");
   });
 
   it("never returns an author, an email or a handle, whatever the commit says", async () => {

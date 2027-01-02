@@ -6,7 +6,7 @@ desktop (1440 px) and phone (390 px) widths. Method: axe-core 4 with the
 drawer (`pnpm e2e:ui`), keyboard-only walkthroughs, the token contrast table
 below, and a review of the code against the criteria axe can't check.
 
-`pnpm e2e:ui` re-runs the automated half on every push to a PR. The manual
+`pnpm e2e:ui` re-runs the automated half; CI runs it only on a release. The manual
 half is the checklist at the end: walk it after a change to layout or
 interaction.
 
@@ -28,6 +28,7 @@ and fixed in this pass; what remains is listed under "Known gaps".
 | Changing page left focus on the old button, tab title never changed | 2.4.2 Page Titled, 2.4.3 | `Section · Kodo` titles; focus moves to the new page's heading |
 | Moves, scans and checks happened silently | 4.1.3 Status Messages | One polite live region (`announce`) says what changed |
 | dnd-kit told screen readers to press Space to pick up a card, which Kodo doesn't support | 3.3.2 Labels or Instructions | Kodo's own instructions; dnd-kit's announcements off |
+| A saved form, an export or a copy said so only to screen readers, or for an instant | 4.1.3, 2.2.1 | Buttons show they're working for at least half a second and keep focus; a card says how it went, announced once, held while hovered or focused |
 | The Claude toast vanished after 6 s even while being read or clicked | 2.2.1 Timing Adjustable | 8 s, paused while hovered or focused |
 | The selected item in a project's menu turned light-on-light on hover | 1.4.3 Contrast | Keeps its ink colour |
 

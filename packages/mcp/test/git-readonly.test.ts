@@ -19,12 +19,9 @@ it("runs only read-only git commands, whatever tool is called", async () => {
   execFileSync("git", ["-C", repo, "remote", "add", "origin", remote]);
   execFileSync("git", ["-C", repo, "push", "-q", "origin", "main"]);
 
-  // A git that logs every call, first on PATH for everything the tools spawn.
-  const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-  const bin = tempDir();
-  const log = path.join(bin, "calls.log");
-  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexec "${realGit}" "$@"\n`, { mode: 0o755 });
-  process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+  // Git's own trace of every command it was asked to run, on any platform.
+  const log = path.join(tempDir(), "calls.jsonl");
+  process.env.GIT_TRACE2_EVENT = log;
 
   const { call } = await connect(k);
   const samples: Record<string, Record<string, unknown>> = {
@@ -44,11 +41,16 @@ it("runs only read-only git commands, whatever tool is called", async () => {
   // Every remaining tool, with whatever arguments; failures are fine, writes to git are not.
   for (const t of TOOLS) if (!(t.name in samples)) await call(t.name, {});
 
-  const calls = fs.readFileSync(log, "utf8").trim().split("\n");
-  if (process.env.KODO_SHOW_GIT) console.error(calls.join("\n"));
-  assert.ok(calls.some((c) => /(^| )fetch( |$)/.test(c)), "fetch should have run");
-  for (const line of calls) {
-    const words = line.split(" ");
+  delete process.env.GIT_TRACE2_EVENT;
+  // A "/" in the session id marks a command git started itself, such as fetch's own helpers.
+  const calls = fs.readFileSync(log, "utf8").trim().split("\n")
+    .map((l) => JSON.parse(l) as { event: string; sid: string; argv?: string[] })
+    .filter((e) => e.event === "start" && !e.sid.includes("/"))
+    .map((e) => e.argv!.slice(1));
+  if (process.env.KODO_SHOW_GIT) console.error(calls.map((c) => c.join(" ")).join("\n"));
+  assert.ok(calls.some((c) => c.includes("fetch")), "fetch should have run");
+  for (const words of calls) {
+    const line = words.join(" ");
     // Skip global options (-C dir, -c key=value, --no-pager ...) to find the subcommand.
     let i = 0;
     while (i < words.length && words[i].startsWith("-")) i += words[i] === "-C" || words[i] === "-c" ? 2 : 1;

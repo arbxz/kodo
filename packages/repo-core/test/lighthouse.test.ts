@@ -7,6 +7,7 @@ import {
   explainLighthouseFailure,
   lighthouseArgs,
   MAX_AUDITS_PER_CATEGORY,
+  notOnWindowsPath,
   runLighthouse,
   summarizeLighthouse,
 } from "../src/lighthouse.js";
@@ -162,6 +163,16 @@ describe("runLighthouse", () => {
   it("says when Lighthouse is missing", async () => {
     const r = await runLighthouse("http://localhost:3000", { cli: { command: "kodo-no-such-lighthouse", args: [] } });
     assert.match(r.error ?? "", /not installed/);
+  });
+
+  it("looks for the command on a Windows PATH, where a missing one gives no ENOENT", () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "lighthouse.CMD"), "");
+    const env = { PATH: `C:\\nowhere;${dir}`, PATHEXT: ".EXE;.CMD" };
+    assert.equal(notOnWindowsPath("lighthouse", "win32", env), false);
+    assert.equal(notOnWindowsPath("kodo-no-such-lighthouse", "win32", env), true);
+    assert.equal(notOnWindowsPath("C:\\node\\node.exe", "win32", env), false);
+    assert.equal(notOnWindowsPath("kodo-no-such-lighthouse", "linux", env), false);
   });
 
   it("refuses a bad URL without running anything", async () => {

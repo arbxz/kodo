@@ -1,6 +1,6 @@
 {
   "name": "@kodo/repo-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Kodo's read-only repository layer: project discovery, git status, CI lookup, dependency audits and Lighthouse. Internal to Kodo; not published.",
   "type": "module",

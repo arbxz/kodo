@@ -4,10 +4,10 @@
 # placeholder. Stack-specific build / typecheck / lint / test jobs are added in the BUILD phase, once
 # the stack is chosen — see templates/ci-build-jobs.example.yml (and the ship-build skill).
 name: ci
+# Runs on a release only: a pushed version tag. Branches, pull requests and main start
+# nothing, because GitHub Actions minutes are limited. Run the same checks locally first.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] }
 
 jobs:
   secret-scan:            # server-side backstop for the local gitleaks pre-commit hook (make it required
@@ -35,9 +35,6 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       # The same check the pre-push hook runs: no personal identity in the commits this PR adds.
-      - if: github.event_name == 'pull_request'
-        env: { BASE: "${{ github.base_ref }}" }
-        run: node scripts/check-commits.mjs "origin/$BASE..HEAD"
       - name: Images, videos and other heavy files
         run: node plugin/skills/practices/templates/check-media.mjs
       - run: pnpm lint

@@ -518,7 +518,9 @@ export class Kodo {
   projectsForFolder(folder: string): { folder: string; matches: FolderMatch[] } {
     const real = (p: string) => {
       try {
-        return realpathSync(path.resolve(p));
+        // .native, as fs.promises.realpath does: on Windows it also settles the
+        // case and short names (c:\users\RUNNER~1), which the plain one leaves.
+        return realpathSync.native(path.resolve(p));
       } catch {
         return path.resolve(p);
       }
