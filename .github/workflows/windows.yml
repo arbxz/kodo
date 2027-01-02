@@ -2,13 +2,11 @@
 # on a real Windows machine before it is kept as a download. Unsigned for now,
 # so Windows SmartScreen warns the first time it runs.
 name: windows
+# Only on a release, or when started by hand: GitHub Actions minutes are limited.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [".github/workflows/windows.yml", "apps/**", "packages/**", "scripts/**", "package.json", "pnpm-lock.yaml"]
-  pull_request:
-    paths: [".github/workflows/windows.yml", "apps/**", "packages/**", "scripts/**", "package.json", "pnpm-lock.yaml"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
