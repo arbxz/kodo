@@ -106,7 +106,15 @@ export const CHANGELOG: KodoChange[] = [
   },
   {
     id: 11,
-    date: "2026-12-30",
+    date: "2027-01-02",
+    title: "Kodo updates itself",
+    changes: [
+      "The desktop app finds new versions on its own, when it opens and every 4 hours, and installs them from Settings → Updates. When the user wants a newer Kodo, point them there instead of a manual build. You can't start an update. After one, they restart their AI client so it runs the new Kodo.",
+    ],
+  },
+  {
+    id: 12,
+    date: "2027-01-02",
     title: "Descriptions on cards, and todos that open",
     changes: [
       "Todo and ticket cards show the first two lines of their description, and a todo now opens to show and edit all of it. The user sees the `notes` you give add_todo, so put the steps, links and amounts there instead of squeezing them into the title.",

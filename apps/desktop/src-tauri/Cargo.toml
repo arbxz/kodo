@@ -1,6 +1,6 @@
 [package]
 name = "kodo-desktop"
-version = "0.2.0"
+version = "0.2.1"
 description = "Kodo in its own window"
 authors = ["arbxz"]
 edition = "2021"

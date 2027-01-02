@@ -4,7 +4,7 @@ import { useStore } from "../store";
 import { useUpdates } from "../updates";
 import { ActionButton } from "./ui";
 
-/** Under the top bar, when the check at launch found a newer Kodo. */
+/** Under the top bar, when Kodo found a newer Kodo. */
 export function UpdateNotice() {
   const { notice, info, dismiss } = useUpdates();
   const { go, announce } = useStore();
@@ -57,7 +57,7 @@ export function Updates() {
       {message && <p>{message}</p>}
       {info?.notes && <pre className="code-block">{info.notes}</pre>}
       <label className="row" style={{ marginBottom: 12 }}>
-        <input type="checkbox" checked={atLaunch} onChange={(e) => void setAtLaunch(e.target.checked)} /> Check when Kodo opens
+        <input type="checkbox" checked={atLaunch} onChange={(e) => void setAtLaunch(e.target.checked)} /> Check when Kodo opens, and every 4 hours
       </label>
     </>
   );
