@@ -45,7 +45,7 @@ describe("updates", () => {
     render(<><UpdateNotice /><Updates /></>);
     expect(screen.queryByText(/no network/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(screen.getByText("Couldn't check for updates: no network")).toBeVisible();
+    expect(await screen.findByText("Couldn't check for updates: no network")).toBeVisible();
   });
 
   it("doesn't check at launch when that is off, and saves the choice", async () => {
@@ -57,7 +57,8 @@ describe("updates", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/settings/updates", expect.objectContaining({ method: "PUT", body: '{"check_at_launch":true}' }));
     expect(screen.getByRole("checkbox")).toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(screen.getByText("You have the latest version.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Checking…" })).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText("You have the latest version.")).toBeVisible();
   });
 
   it("installs, and lets a failed install be tried again", async () => {
@@ -65,7 +66,7 @@ describe("updates", () => {
     await useUpdates.getState().start();
     render(<Updates />);
     await userEvent.click(screen.getByRole("button", { name: "Install and restart" }));
-    expect(screen.getByText("The update didn't install: the signature is wrong")).toBeVisible();
+    expect(await screen.findByText("The update didn't install: the signature is wrong")).toBeVisible();
     expect(screen.getByRole("button", { name: "Install and restart" })).toBeEnabled();
   });
 });

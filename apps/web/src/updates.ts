@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { atLeast, words } from "./action";
 import { api } from "./api";
 
 /**
@@ -8,7 +9,6 @@ import { api } from "./api";
  */
 type Invoke = <T>(command: string) => Promise<T>;
 const invoke = (): Invoke | undefined => (window as { __TAURI_INTERNALS__?: { invoke?: Invoke } }).__TAURI_INTERNALS__?.invoke;
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export interface UpdateInfo { version: string; notes: string | null; date: string | null }
 
@@ -52,7 +52,7 @@ export const useUpdates = create<UpdateState>((set, get) => ({
     if (!call || get().busy) return;
     set({ busy: "checking", message: quiet ? "" : "Checking…" });
     try {
-      const info = await call<UpdateInfo | null>("check_update");
+      const info = await atLeast(call<UpdateInfo | null>("check_update"), quiet ? 0 : undefined);
       set({ info, notice: quiet && info !== null, message: info ? `Kodo ${info.version} is available${info.date ? `, released ${info.date}` : ""}.` : quiet ? "" : "You have the latest version." });
     } catch (e) {
       // A check at launch never interrupts: being offline is normal.
@@ -66,7 +66,7 @@ export const useUpdates = create<UpdateState>((set, get) => ({
     if (!call || get().busy) return;
     set({ busy: "installing", message: "Downloading and installing… Kodo restarts when it's done." });
     try {
-      await call("install_update");
+      await atLeast(call("install_update"));
     } catch (e) {
       set({ message: `The update didn't install: ${words(e)}` });
     } finally {

@@ -1,13 +1,15 @@
-import { Archive } from "lucide-react";
+import { Archive, Loader } from "lucide-react";
 import { useState } from "react";
+import { useAction } from "../action";
 import { api, type Idea } from "../api";
-import { ago, ErrorLine } from "../components/ui";
+import { ActionButton, ago, ErrorLine } from "../components/ui";
 import { useData } from "../store";
 
 /** The scratchpad: write it down, tag it with #words, Enter saves. */
 export function Ideas() {
   const [text, setText] = useState("");
   const [tag, setTag] = useState("");
+  const { busy, run } = useAction();
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError } = useData(() => api.get<Idea[]>(`/ideas${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`), [tag]);
 
@@ -15,7 +17,11 @@ export function Ideas() {
     const body = text.trim();
     if (!body) return;
     const tags = [...body.matchAll(/(^|\s)#([\w-]{1,40})/g)].map((m) => m[2].toLowerCase());
-    api.post("/ideas", { text: body, tags }).then(() => setText(""), (e: Error) => setError(e.message));
+    void run("idea", () => api.post("/ideas", { text: body, tags }).then(() => setText((now) => (now.trim() === body ? "" : now))), {
+      done: () => ({ title: "Idea saved" }),
+      failed: "The idea wasn't saved",
+      onError: setError,
+    });
   }
 
   const allTags = [...new Set((data ?? []).flatMap((i) => i.tags))].sort();
@@ -36,6 +42,11 @@ export function Ideas() {
             }
           }}
         />
+        {busy("idea") && (
+          <span className="saving label">
+            <Loader size={12} className="spin" aria-hidden="true" /> Saving…
+          </span>
+        )}
       </label>
       <ErrorLine error={error ?? loadError} />
       {allTags.length > 0 && (
@@ -58,9 +69,19 @@ export function Ideas() {
               <p>{i.text}</p>
               <span className="label">{ago(i.created_at)}</span>
             </div>
-            <button className="icon ghost" aria-label="Archive idea" onClick={() => api.post(`/ideas/${i.id}/archive`, { confirm: true }).catch((e: Error) => setError(e.message))}>
-              <Archive size={14} aria-hidden="true" />
-            </button>
+            <ActionButton
+              className="icon ghost"
+              icon={Archive}
+              busy={busy(`archive-${i.id}`)}
+              aria-label="Archive idea"
+              onClick={() =>
+                void run(`archive-${i.id}`, () => api.post(`/ideas/${i.id}/archive`, { confirm: true }), {
+                  done: () => ({ title: "Idea archived", detail: "Undo is in Activity.", link: { label: "See activity", page: "activity" } }),
+                  failed: "The idea wasn't archived",
+                  onError: setError,
+                })
+              }
+            />
           </li>
         ))}
       </ul>

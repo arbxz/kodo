@@ -1,8 +1,9 @@
 import { Bot, Undo2, User } from "lucide-react";
 import { useState } from "react";
+import { useAction } from "../action";
 import { api, type Activity as Entry } from "../api";
 import { Connection } from "../components/Connection";
-import { ago, ErrorLine } from "../components/ui";
+import { ActionButton, ago, ErrorLine } from "../components/ui";
 import { useData } from "../store";
 
 const FIELD: Record<string, string> = { column_id: "column", epic_id: "epic", repo_id: "repo", needs_you: "needs you" };
@@ -32,6 +33,7 @@ function describe(a: Entry): string {
 
 /** Who is connected over MCP and what they call, then every change, yours and Claude's, with undo. */
 export function Activity() {
+  const { busy, run } = useAction();
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError } = useData(() => api.get<Entry[]>("/activity?limit=100"), []);
   return (
@@ -55,9 +57,14 @@ export function Activity() {
             <span className="row">
               <span className="label">{ago(a.at)}</span>
               {!a.undone_at && (a.before !== null || (a.after as Record<string, unknown> | null)?.archived_at !== undefined) && (
-                <button onClick={() => api.post(`/activity/${a.id}/undo`).catch((e: Error) => setError(e.message))}>
-                  <Undo2 size={14} aria-hidden="true" /> Undo
-                </button>
+                <ActionButton
+                  icon={Undo2}
+                  busy={busy(`undo-${a.id}`)}
+                  busyText="Undoing…"
+                  onClick={() => void run(`undo-${a.id}`, () => api.post(`/activity/${a.id}/undo`), { done: () => ({ title: "Undone", detail: describe(a) }), failed: "That couldn't be undone", onError: setError })}
+                >
+                  Undo
+                </ActionButton>
               )}
             </span>
           </li>

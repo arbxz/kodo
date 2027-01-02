@@ -2,8 +2,9 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { Archive, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useAction, words } from "../action";
 import { api, type Column, type Priority, type Project, type Todo } from "../api";
-import { dndA11y, ErrorLine } from "../components/ui";
+import { ActionButton, dndA11y, ErrorLine } from "../components/ui";
 import { useData, useStore } from "../store";
 
 const TODO_A11Y = dndA11y("Alt with Left or Right arrow moves it to the next column.");
@@ -21,6 +22,7 @@ export function Todos() {
   const names = new Map((projects ?? []).map((p) => [p.id, p.name]));
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const announce = useStore((s) => s.announce);
+  const { busy, run } = useAction();
   // Read once per visit: whether a due date has passed doesn't need to tick.
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
 
@@ -34,10 +36,11 @@ export function Todos() {
     }
   }, [data]);
 
+  /** A move: the card itself shows where it went, so only a failure needs more. */
   const act = (p: Promise<unknown>, said?: string) =>
     p.then(
-      () => said && announce(said),
-      (e: Error) => setError(e.message),
+      () => (setError(null), said && announce(said)),
+      (e: unknown) => setError(words(e)),
     );
 
   function onDragEnd(e: DragEndEvent) {
@@ -63,7 +66,12 @@ export function Todos() {
           e.preventDefault();
           if (!title.trim()) return;
           // Priority and project stay as they were, for adding several alike.
-          void act(api.post("/todos", { title: title.trim(), priority, ...(due ? { due } : {}), ...(project ? { project } : {}) }).then(() => (setTitle(""), setDue(""))));
+          const said = title.trim();
+          void run("todo", () => api.post("/todos", { title: said, priority, ...(due ? { due } : {}), ...(project ? { project } : {}) }).then(() => (setTitle((now) => (now.trim() === said ? "" : now)), setDue(""))), {
+            done: () => ({ title: "Todo added", detail: said }),
+            failed: "The todo wasn't added",
+            onError: setError,
+          });
         }}
       >
         <input type="text" aria-label="New todo" placeholder="Something to do" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -81,9 +89,9 @@ export function Todos() {
           ))}
         </select>
         <input type="date" aria-label="Due date" value={due} onChange={(e) => setDue(e.target.value)} style={{ width: 160 }} />
-        <button type="submit" className="primary">
-          <Plus size={14} aria-hidden="true" /> Add
-        </button>
+        <ActionButton type="submit" className="primary" icon={Plus} busy={busy("todo")} busyText="Adding…">
+          Add
+        </ActionButton>
       </form>
       <ErrorLine error={error ?? loadError} />
       {data && (
@@ -104,7 +112,14 @@ export function Todos() {
                 c={c}
                 today={today}
                 names={names}
-                onArchive={(id) => void act(api.post(`/todos/${id}/archive`, { confirm: true }))}
+                archiving={(id) => busy(`archive-${id}`)}
+                onArchive={(t) =>
+                  void run(`archive-${t.id}`, () => api.post(`/todos/${t.id}/archive`, { confirm: true }), {
+                    done: () => ({ title: "Todo archived", detail: `${t.title}. Undo is in Activity.`, link: { label: "See activity", page: "activity" } }),
+                    failed: "The todo wasn't archived",
+                    onError: setError,
+                  })
+                }
                 onStep={(id, dir) => {
                   const i = data.columns.findIndex((x) => x.id === c.id);
                   const to = data.columns[i + dir];
@@ -133,7 +148,7 @@ export function Todos() {
   );
 }
 
-function TodoColumn({ c, today, names, onArchive, onStep }: { c: Column & { todos: Todo[] }; today: string; names: Map<string, string>; onArchive: (id: string) => void; onStep: (id: string, dir: -1 | 1) => void }) {
+function TodoColumn({ c, today, names, archiving, onArchive, onStep }: { c: Column & { todos: Todo[] }; today: string; names: Map<string, string>; archiving: (id: string) => boolean; onArchive: (t: Todo) => void; onStep: (id: string, dir: -1 | 1) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${c.id}` });
   return (
     <div className="col" role="group" aria-label={c.name}>
@@ -145,14 +160,14 @@ function TodoColumn({ c, today, names, onArchive, onStep }: { c: Column & { todo
       </div>
       <div ref={setNodeRef} className={`col-body${isOver ? " over" : ""}`}>
         {c.todos.map((t) => (
-          <TodoCard key={t.id} t={t} today={today} project={t.project_id ? names.get(t.project_id) : undefined} onArchive={() => onArchive(t.id)} onStep={(d) => onStep(t.id, d)} />
+          <TodoCard key={t.id} t={t} today={today} project={t.project_id ? names.get(t.project_id) : undefined} archiving={archiving(t.id)} onArchive={() => onArchive(t)} onStep={(d) => onStep(t.id, d)} />
         ))}
       </div>
     </div>
   );
 }
 
-function TodoCard({ t, today, project, onArchive, onStep }: { t: Todo; today: string; project?: string; onArchive: () => void; onStep: (dir: -1 | 1) => void }) {
+function TodoCard({ t, today, project, archiving, onArchive, onStep }: { t: Todo; today: string; project?: string; archiving: boolean; onArchive: () => void; onStep: (dir: -1 | 1) => void }) {
   const drag = useDraggable({ id: t.id });
   const drop = useDroppable({ id: t.id });
   const overdue = t.due && t.due < today;
@@ -182,9 +197,7 @@ function TodoCard({ t, today, project, onArchive, onStep }: { t: Todo; today: st
     >
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="title">{t.title}</span>
-        <button className="icon ghost" aria-label={`Archive ${t.title}`} onPointerDown={(e) => e.stopPropagation()} onClick={onArchive}>
-          <Archive size={14} aria-hidden="true" />
-        </button>
+        <ActionButton className="icon ghost" icon={Archive} busy={archiving} aria-label={`Archive ${t.title}`} onPointerDown={(e) => e.stopPropagation()} onClick={onArchive} />
       </div>
       <TodoMeta t={t} today={today} project={project} />
     </div>

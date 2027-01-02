@@ -1,7 +1,8 @@
 import { ExternalLink, Gauge, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useAction } from "../action";
 import { api, type Site, type SiteCategory, type SiteMetrics, type SiteRun } from "../api";
-import { ago, CATEGORIES, CATEGORY_NAMES, ErrorLine, Mark, Score, Scroller } from "../components/ui";
+import { ActionButton, ago, CATEGORIES, CATEGORY_NAMES, ErrorLine, Mark, Score, Scroller } from "../components/ui";
 import { useData, useStore } from "../store";
 
 const HISTORY = 12;
@@ -62,7 +63,7 @@ function Trend({ runs }: { runs: SiteRun[] }) {
   );
 }
 
-function SiteCard({ site, runs, onRun, onRemove }: { site: Site; runs: SiteRun[]; onRun: () => void; onRemove: () => void }) {
+function SiteCard({ site, runs, running, removing, onRun, onRemove }: { site: Site; runs: SiteRun[]; running: boolean; removing: boolean; onRun: () => void; onRemove: () => void }) {
   const delta = changes(site);
   const latest = site.latest;
   const audits = latest && !latest.error ? latest.audits : [];
@@ -80,13 +81,11 @@ function SiteCard({ site, runs, onRun, onRemove }: { site: Site; runs: SiteRun[]
           <a className="tag" href={site.url} target="_blank" rel="noreferrer">
             <ExternalLink size={12} aria-hidden="true" /> Open<span className="sr-only"> {name}</span>
           </a>
-          <button onClick={onRun} disabled={site.running}>
-            <Gauge size={14} aria-hidden="true" className={site.running ? "spin" : undefined} /> {site.running ? "Running…" : "Run Lighthouse"}
+          <ActionButton icon={Gauge} busy={running || site.running} onClick={onRun}>
+            {running || site.running ? "Running…" : "Run Lighthouse"}
             <span className="sr-only"> on {name}</span>
-          </button>
-          <button className="ghost" onClick={onRemove} aria-label={`Stop checking ${name}`} title="Stop checking (undo in Activity)">
-            <Trash2 size={14} aria-hidden="true" />
-          </button>
+          </ActionButton>
+          <ActionButton className="ghost" icon={Trash2} busy={removing} onClick={onRemove} aria-label={`Stop checking ${name}`} title="Stop checking (undo in Activity)" />
         </div>
       </div>
       {site.label && <p className="dim mono url">{site.url}</p>}
@@ -184,6 +183,7 @@ export function SiteHealth({ projectId }: { projectId: string }) {
   const [label, setLabel] = useState("");
   const [formFactor, setFormFactor] = useState<"mobile" | "desktop">("mobile");
   const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useAction();
   const [runningAll, setRunningAll] = useState(false);
   const { data, error: loadError } = useData(async () => {
     const sites = await api.get<Site[]>(`/projects/${projectId}/sites`);
@@ -193,44 +193,50 @@ export function SiteHealth({ projectId }: { projectId: string }) {
 
   async function add(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    try {
-      const site = await api.post<Site>(`/projects/${projectId}/sites`, { url, label: label || undefined, form_factor: formFactor });
-      setUrl("");
-      setLabel("");
-      announce(`Added ${site.label || site.url}. Run Lighthouse to score it.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+    await run(
+      "add-site",
+      async () => {
+        const site = await api.post<Site>(`/projects/${projectId}/sites`, { url, label: label || undefined, form_factor: formFactor });
+        setUrl("");
+        setLabel("");
+        return site;
+      },
+      { done: (site) => ({ title: `${site.label || site.url} added`, detail: "Run Lighthouse to score it." }), failed: "The site wasn't added", onError: setError },
+    );
   }
 
-  async function run(site: Site) {
-    setError(null);
+  /** Lighthouse takes a while and the person may have left the page, so the card says how it ended. */
+  async function score(site: Site) {
     const name = site.label || site.url;
     announce(`Running Lighthouse on ${name}.`);
-    try {
-      const done = await api.post<Site>(`/sites/${site.id}/run`);
-      announce(done.latest?.error ? `Lighthouse could not score ${name}.` : `Lighthouse finished on ${name}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+    await run(
+      `run-${site.id}`,
+      async () => {
+        const done = await api.post<Site>(`/sites/${site.id}/run`);
+        // A run that couldn't score is stored with its error; to the person it failed.
+        if (done.latest?.error) throw new Error(done.latest.error);
+        return done;
+      },
+      {
+        done: ({ latest }) => ({ title: `Lighthouse finished on ${name}`, detail: latest ? CATEGORIES.map((c) => `${CATEGORY_NAMES[c][0]} ${latest.scores[c] ?? "not scored"}`).join(", ") : undefined }),
+        failed: `Lighthouse couldn't score ${name}`,
+      },
+    );
   }
 
   async function runAll() {
-    if (!data) return;
+    if (!data || runningAll) return;
     setRunningAll(true);
-    for (const { site } of data) await run(site);
+    for (const { site } of data) await score(site);
     setRunningAll(false);
   }
 
   async function remove(site: Site) {
-    setError(null);
-    try {
-      await api.post(`/sites/${site.id}/remove`, { confirm: true });
-      announce(`Stopped checking ${site.label || site.url}. Undo is in Activity.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+    await run(`remove-${site.id}`, () => api.post(`/sites/${site.id}/remove`, { confirm: true }), {
+      done: () => ({ title: `Stopped checking ${site.label || site.url}`, detail: "Undo is in Activity.", link: { label: "See activity", page: "activity" } }),
+      failed: "The site wasn't removed",
+      onError: setError,
+    });
   }
 
   return (
@@ -240,9 +246,9 @@ export function SiteHealth({ projectId }: { projectId: string }) {
           <Mark /> Site health
         </h2>
         {data && data.length > 0 && (
-          <button className="primary" onClick={() => void runAll()} disabled={runningAll}>
-            <Gauge size={14} aria-hidden="true" className={runningAll ? "spin" : undefined} /> {runningAll ? "Running…" : "Run all"}
-          </button>
+          <ActionButton className="primary" icon={Gauge} busy={runningAll} busyText="Running…" onClick={() => void runAll()}>
+            Run all
+          </ActionButton>
         )}
       </div>
       <p className="dim">
@@ -265,14 +271,14 @@ export function SiteHealth({ projectId }: { projectId: string }) {
             <option value="desktop">Desktop</option>
           </select>
         </label>
-        <button type="submit" disabled={!url.trim()}>
-          <Plus size={14} aria-hidden="true" /> Add site
-        </button>
+        <ActionButton type="submit" icon={Plus} busy={busy("add-site")} busyText="Adding…" disabled={!url.trim()}>
+          Add site
+        </ActionButton>
       </form>
       <ErrorLine error={error ?? loadError} />
       {data && data.length === 0 && <p className="dim">No sites yet. Add a local preview or a deployed URL to start.</p>}
       {data?.map(({ site, runs }) => (
-        <SiteCard key={site.id} site={site} runs={runs} onRun={() => void run(site)} onRemove={() => void remove(site)} />
+        <SiteCard key={site.id} site={site} runs={runs} running={busy(`run-${site.id}`)} removing={busy(`remove-${site.id}`)} onRun={() => void score(site)} onRemove={() => void remove(site)} />
       ))}
     </div>
   );

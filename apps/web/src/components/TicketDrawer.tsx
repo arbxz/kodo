@@ -1,12 +1,16 @@
-import { Archive, Link2, Lock, X } from "lucide-react";
+import { Archive, Check, Link2, Loader, Lock, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { atLeast, useAction, words } from "../action";
 import { api, type Board, type Repo, type Ticket } from "../api";
-import { ErrorLine, useModal } from "./ui";
+import { ActionButton, ErrorLine, useModal } from "./ui";
 
 /** One ticket: every field editable, links, and Archive. Saves field by field. */
 export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: string; board: Board; repos: Repo[]; onClose: () => void }) {
   const [t, setT] = useState<Ticket | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const latest = useRef(0);
+  const { busy, run: act } = useAction();
   const [linkKind, setLinkKind] = useState("blocks");
   const [linkKey, setLinkKey] = useState("");
   const [title, setTitle] = useState("");
@@ -23,12 +27,22 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
   const ref = useRef<HTMLElement>(null);
   useModal(ref, onClose, t !== null);
 
-  async function run(fn: () => Promise<unknown>) {
+  /**
+   * Fields save on their own, several in a row, so the drawer says it in one
+   * place by the ticket's key instead of a card for each.
+   */
+  async function run(fn: () => Promise<unknown>): Promise<boolean> {
+    const mine = ++latest.current;
     setError(null);
+    setState("saving");
     try {
-      await fn();
+      await atLeast(fn());
+      if (mine === latest.current) setState("saved");
+      return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(words(e));
+      if (mine === latest.current) setState("failed");
+      return false;
     }
   }
   const patch = (p: Record<string, unknown>) => run(() => api.patch(`/tickets/${ticketKey}`, p));
@@ -40,7 +54,14 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
     <div className="drawer-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Ticket ${t.key}: ${t.title}`} ref={ref} tabIndex={-1}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <span className="label">{t.key}</span>
+          <span className="row">
+            <span className="label">{t.key}</span>
+            <span className="saving label" role="status">
+              {state === "saving" && <><Loader size={12} className="spin" aria-hidden="true" /> Saving…</>}
+              {state === "saved" && <><Check size={12} aria-hidden="true" /> Saved</>}
+              {state === "failed" && <><X size={12} aria-hidden="true" /> Not saved</>}
+            </span>
+          </span>
           <button className="icon ghost" aria-label="Close ticket" onClick={onClose}>
             <X size={16} aria-hidden="true" />
           </button>
@@ -138,9 +159,10 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
               e.preventDefault();
               const other = linkKey.trim().toUpperCase();
               if (!other) return;
-              void run(async () => {
-                await api.post("/links", linkKind === "blocked-by" ? { from: other, to: t.key, kind: "blocks" } : { from: t.key, to: other, kind: linkKind });
-                setLinkKey("");
+              void act("link", () => api.post("/links", linkKind === "blocked-by" ? { from: other, to: t.key, kind: "blocks" } : { from: t.key, to: other, kind: linkKind }).then(() => setLinkKey("")), {
+                done: () => ({ title: `${t.key} linked to ${other}` }),
+                failed: "The link wasn't added",
+                onError: setError,
               });
             }}
           >
@@ -150,25 +172,27 @@ export function TicketDrawer({ ticketKey, board, repos, onClose }: { ticketKey: 
               <option value="relates">Relates to</option>
             </select>
             <input type="text" aria-label="Ticket key" placeholder="KEY-12" value={linkKey} onChange={(e) => setLinkKey(e.target.value)} />
-            <button type="submit" aria-label="Add link">
-              <Link2 size={14} aria-hidden="true" />
-            </button>
+            <ActionButton type="submit" icon={Link2} busy={busy("link")} aria-label="Add link" />
           </form>
         </div>
         <div className="row" style={{ marginTop: "auto", justifyContent: "space-between" }}>
           <span className="dim" style={{ fontSize: 12 }}>
             Created {new Date(t.created_at).toLocaleDateString()}
           </span>
-          <button
+          <ActionButton
+            icon={Archive}
+            busy={busy("archive")}
+            busyText="Archiving…"
             onClick={() =>
-              void run(async () => {
-                await api.post(`/tickets/${t.key}/archive`, { confirm: true });
-                onClose();
-              })
+              void act("archive", () => api.post(`/tickets/${t.key}/archive`, { confirm: true }), {
+                done: () => ({ title: `${t.key} archived`, detail: "Undo is in Activity.", link: { label: "See activity", page: "activity" } }),
+                failed: `${t.key} wasn't archived`,
+                onError: setError,
+              }).then((r) => r.ok && onClose())
             }
           >
-            <Archive size={14} aria-hidden="true" /> Archive
-          </button>
+            Archive
+          </ActionButton>
         </div>
       </aside>
     </div>

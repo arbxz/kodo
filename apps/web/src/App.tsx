@@ -1,7 +1,7 @@
-import { Bot, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { subscribe } from "./api";
 import { ConnectionChip } from "./components/Connection";
+import { Notices } from "./components/Notices";
 import { UpdateNotice } from "./components/Updates";
 import { Activity } from "./pages/Activity";
 import { Ideas } from "./pages/Ideas";
@@ -23,24 +23,9 @@ const NAV: [Page, string][] = [
 const TITLES: Record<Page, string> = { projects: "Projects", project: "Project", todos: "Todos", ideas: "Ideas", activity: "Activity", settings: "Settings" };
 
 export function App() {
-  const { page, projectId, go, changed, live, setLive, claude, dismissClaude, announcement } = useStore();
+  const { page, projectId, go, changed, live, setLive, announcement } = useStore();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
-  const [held, setHeld] = useState(false);
-  const toast = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = toast.current;
-    if (!el) return;
-    const on = () => setHeld(true);
-    const off = () => setHeld(el.matches(":hover") || el.contains(document.activeElement));
-    const events: [string, () => void][] = [["pointerenter", on], ["focusin", on], ["pointerleave", off], ["focusout", () => requestAnimationFrame(off)]];
-    for (const [e, f] of events) el.addEventListener(e, f);
-    return () => {
-      for (const [e, f] of events) el.removeEventListener(e, f);
-      setHeld(false);
-    };
-  }, [claude]);
-
   // A new page is a new place: name it in the tab title and move focus to its heading,
   // so a screen reader says where you are and Tab starts from the top of it.
   useEffect(() => {
@@ -69,13 +54,6 @@ export function App() {
   }, [changed, setLive]);
 
   useEffect(() => void useUpdates.getState().start(), []);
-
-  // The toast goes after a while, but never while the pointer or focus is on it.
-  useEffect(() => {
-    if (!claude || held) return;
-    const t = setTimeout(dismissClaude, 8000);
-    return () => clearTimeout(t);
-  }, [claude, dismissClaude, held]);
 
   return (
     <div className="app">
@@ -111,15 +89,7 @@ export function App() {
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
-      {claude && (
-        <div className="toast" role="status" ref={toast}>
-          <Bot size={16} aria-hidden="true" /> Claude changed a {claude.entity === "external" ? "record" : claude.entity}.
-          <button onClick={() => go("activity")}>See activity</button>
-          <button className="icon ghost" aria-label="Dismiss" onClick={dismissClaude}>
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      <Notices />
     </div>
   );
 }

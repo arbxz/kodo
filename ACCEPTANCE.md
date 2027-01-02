@@ -62,6 +62,7 @@ Each criterion names the test that proves it. "core" = `packages/core`, "mcp" = 
 - Every interactive element shall be reachable by keyboard with a visible 2px vermilion focus ring. *(`pnpm e2e:ui` focus check)*
 - A card can be moved with the keyboard only: focused, Alt+Left/Right moves it a column, Alt+Up/Down moves it within its column; focus stays on it and the move is announced in a polite live region. (Space and Enter open it, so they are not the move keys.) *(`pnpm e2e:ui`)*
 - Dialogs and the ticket drawer are labelled modals: focus moves in, Tab stays inside, Escape closes, focus returns to what opened them. *(component test + `pnpm e2e:ui`)*
+- Every form, export, import, copy, archive and check shall show its button working for at least half a second, keep focus on it, ignore a second press meanwhile, then say in a card how it went, with the reason when it failed. The card is announced once, and goes after 8 seconds unless hovered or focused. *(component test, `pnpm e2e:ui`)*
 - A skip link is the first Tab stop; opening a page names it in the tab title and moves focus to its heading. *(`pnpm e2e:ui`)*
 - Text contrast ≥ 4.5:1, control outlines ≥ 3:1 (oriie token ratios). *(axe)*
 - Severity, CI status and Lighthouse scores shall always show a word or number, never colour alone. *(component test)*

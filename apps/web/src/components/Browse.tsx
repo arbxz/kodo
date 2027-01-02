@@ -1,14 +1,16 @@
 import { FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api";
+import { ActionButton } from "./ui";
 
 /** Opens the system's folder chooser (Finder on a Mac) and hands back the chosen path. */
 export function Browse({ onPick, onError, label = "Browse" }: { onPick: (path: string) => void; onError: (msg: string) => void; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
-      disabled={open}
+    <ActionButton
+      icon={FolderOpen}
+      busy={open}
+      busyText="Choosing…"
       onClick={async () => {
         setOpen(true);
         try {
@@ -21,7 +23,7 @@ export function Browse({ onPick, onError, label = "Browse" }: { onPick: (path: s
         }
       }}
     >
-      <FolderOpen size={14} aria-hidden="true" /> {open ? "Choosing…" : label}
-    </button>
+      {label}
+    </ActionButton>
   );
 }

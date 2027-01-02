@@ -309,6 +309,43 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 900 }], ["ph
     await axe(page, `${label} ${p.toLowerCase()}`);
   }
 
+  // Export and import say they're working long enough to be seen, then how they went.
+  const shot = (name) => process.env.KODO_SHOTS && page.screenshot({ path: path.join(process.env.KODO_SHOTS, `${name}-${label}.png`) });
+  const cards = page.getByRole("region", { name: "Notifications" });
+  const said = (t) => page.waitForFunction((x) => document.querySelector('[aria-live="polite"]')?.textContent?.includes(x), t, { timeout: 3000 }).then(() => true, () => false);
+  await page.getByLabel("Folder to save the export in").fill(path.join(tmp, "nowhere"));
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await cards.getByText("The export wasn't saved").waitFor({ timeout: 5000 }).then(() => ok("a failed export says so in a card"), () => fail("a failed export shows no card"));
+  await shot("export-failed");
+  // The browser logs that refused request; it is the only error expected here.
+  const refused = errors.findIndex((e) => /status of 404/.test(e));
+  if (refused >= 0) errors.splice(refused, 1);
+  await axe(page, `${label} a failure card`);
+  await page.getByLabel("Folder to save the export in").fill(code);
+  const exportAt = Date.now();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Exporting…" }).waitFor();
+  await shot("exporting");
+  await cards.getByText("Export saved").waitFor({ timeout: 5000 }).catch(() => {});
+  const held = Date.now() - exportAt;
+  if (held >= 500 && (await said("Export saved.")) && !(await cards.getByText("The export wasn't saved").count())) ok(`exporting shows its spinner for ${held} ms, then a card, which is announced`);
+  else fail(`export feedback: ${held} ms, cards read "${await cards.innerText().catch(() => "")}"`);
+  await shot("export-saved");
+  const exported = fs.readdirSync(code).find((f) => f.endsWith(".json"));
+  await page.getByLabel("Export file to import").fill(path.join(code, exported));
+  await page.getByRole("button", { name: "Check file" }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "Importing…" }).waitFor();
+  await shot("importing");
+  await cards.getByText("Import done").waitFor({ timeout: 5000 }).then(() => ok("an import ends with a card"), () => fail("an import shows no card when it ends"));
+  await shot("import-done");
+  await axe(page, `${label} a result card`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail(`${label}: the cards make the page scroll sideways`);
+  while (await cards.getByRole("button", { name: "Dismiss" }).count()) await cards.getByRole("button", { name: "Dismiss" }).first().click();
+  if (await page.evaluate(() => document.activeElement?.id === "main")) ok("dismissing a card leaves focus on the page");
+  else fail("dismissing a card loses focus");
+  fs.rmSync(path.join(code, exported));
+
   // An AI client connects, calls tools and leaves; the page follows without a reload.
   const chip = page.locator(".ai-chip");
   if (/No AI connected/i.test(await chip.innerText())) ok("the top bar says no AI is connected");

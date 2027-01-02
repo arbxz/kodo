@@ -1,7 +1,8 @@
-import { RefreshCw, X } from "lucide-react";
+import { Download, RefreshCw, X } from "lucide-react";
 import { useEffect } from "react";
 import { useStore } from "../store";
 import { useUpdates } from "../updates";
+import { ActionButton } from "./ui";
 
 /** Under the top bar, when the check at launch found a newer Kodo. */
 export function UpdateNotice() {
@@ -44,13 +45,13 @@ export function Updates() {
       <h3 className="label">Updates</h3>
       <p className="dim">This is Kodo {current}. Updates come from Kodo's releases on GitHub, and the app installs one only if it carries Kodo's signature.</p>
       <div className="row wrap">
-        <button type="button" disabled={busy !== null} onClick={() => void check()}>
-          <RefreshCw size={14} aria-hidden="true" /> Check for updates
-        </button>
+        <ActionButton icon={RefreshCw} busy={busy === "checking"} busyText="Checking…" disabled={busy === "installing"} onClick={() => void check()}>
+          Check for updates
+        </ActionButton>
         {info && (
-          <button type="button" className="primary" disabled={busy !== null} onClick={() => void install()}>
+          <ActionButton className="primary" icon={Download} busy={busy === "installing"} busyText="Installing…" disabled={busy === "checking"} onClick={() => void install()}>
             Install and restart
-          </button>
+          </ActionButton>
         )}
       </div>
       {message && <p>{message}</p>}

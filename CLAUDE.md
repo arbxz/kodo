@@ -48,6 +48,7 @@ The pre-push hook (`.githooks/pre-push`) runs `scripts/check-commits.mjs` on the
 WCAG 2.1 AA is the bar; `docs/a11y-audit.md` is the audit and `pnpm e2e:ui` holds it. When adding UI:
 - Modals use `Dialog` or `useModal` from `components/ui.tsx` (focus in, Tab trapped, Escape, focus back).
 - Say what changed with `useStore().announce(...)` (one polite live region in `App.tsx`), not a `role="status"` per item.
+- Anything that saves, runs or removes goes through `useAction` (`action.ts`) with an `ActionButton`: the button shows the spinner for at least half a second, then a card in the corner (`components/Notices.tsx`) says how it went. The card announces itself, so don't `announce` as well. Skip the card only where the result is under the pointer or focus (a moved card, a pin) or fields save one after another (the ticket drawer's "Saved").
 - Anything that scrolls sideways goes in `Scroller` so the keyboard can reach it.
 - A clickable card is a real `button` or a stretched link (`.cell-link`), never a `div` with `onClick`.
 - Status needs a word, not only a colour (`Severity`, `Ci`).

@@ -1,5 +1,5 @@
-import { Check, CircleDashed, Loader, X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { Check, CircleDashed, Loader, X, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode, type RefObject } from "react";
 import type { CiRun, SiteCategory } from "../api";
 
 export function Mark() {
@@ -114,6 +114,30 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * A button for something that takes a moment: while `busy` its icon is the
+ * spinner and its words say what is happening. It stays focusable (so the
+ * keyboard doesn't lose its place), and a press then does nothing.
+ */
+export function ActionButton({ busy, busyText, icon: Icon, size = 14, onClick, children, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { busy: boolean; busyText?: string; icon?: LucideIcon; size?: number }) {
+  const Shown = busy ? Loader : Icon;
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={`${className}${busy ? " busy" : ""}`.trim() || undefined}
+      aria-disabled={busy || undefined}
+      onClick={(e) => {
+        if (busy) e.preventDefault();
+        else onClick?.(e);
+      }}
+    >
+      {Shown && <Shown size={size} aria-hidden="true" className={busy ? "spin" : undefined} />}
+      {busy && busyText ? busyText : children}
+    </button>
   );
 }
 

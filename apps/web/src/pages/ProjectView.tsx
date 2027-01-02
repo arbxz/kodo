@@ -1,10 +1,11 @@
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { ArrowLeft, ClipboardCopy, FolderPlus, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ClipboardCopy, FolderPlus, Loader, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useAction } from "../action";
 import { api, type Board as BoardData, type Repo, type RepoStatus, type SecurityRow, type Ticket } from "../api";
 import { AddProject } from "../components/AddProject";
 import { TicketDrawer } from "../components/TicketDrawer";
-import { ago, Ci, dndA11y, ErrorLine, Mark, Scroller, Severity } from "../components/ui";
+import { ActionButton, ago, Ci, dndA11y, ErrorLine, Mark, Scroller, Severity } from "../components/ui";
 import { useData, useStore, type Tab } from "../store";
 import { SiteHealth } from "./SiteHealth";
 
@@ -63,24 +64,20 @@ export function ProjectView() {
  * another AI tool, or a new session, needs to carry on the work.
  */
 function CopyBrief({ projectId }: { projectId: string }) {
-  const announce = useStore((s) => s.announce);
-  const [busy, setBusy] = useState(false);
-  const copy = async () => {
-    setBusy(true);
-    try {
-      const { markdown } = await api.get<{ markdown: string }>(`/projects/${projectId}/brief`);
-      await navigator.clipboard.writeText(markdown);
-      announce("Brief copied. Paste it into any AI tool to give it this project's context.");
-    } catch {
-      announce("The brief couldn't be copied.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, run } = useAction();
+  const copy = () =>
+    run(
+      "brief",
+      async () => {
+        const { markdown } = await api.get<{ markdown: string }>(`/projects/${projectId}/brief`);
+        await navigator.clipboard.writeText(markdown);
+      },
+      { done: () => ({ title: "Brief copied", detail: "Paste it into any AI tool to give it this project's context." }), failed: "The brief couldn't be copied" },
+    );
   return (
-    <button className="copy-brief" onClick={() => void copy()} disabled={busy} title="Copy this project's state as Markdown, for another AI tool or a new session">
-      <ClipboardCopy size={14} aria-hidden="true" /> Copy brief for AI
-    </button>
+    <ActionButton className="copy-brief" icon={ClipboardCopy} busy={busy("brief")} busyText="Copying…" onClick={() => void copy()} title="Copy this project's state as Markdown, for another AI tool or a new session">
+      Copy brief for AI
+    </ActionButton>
   );
 }
 
@@ -99,6 +96,7 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
   const { data, error: loadError } = useData(() => api.get<BoardData>(`/projects/${projectId}/board${q ? `?${q}` : ""}`), [projectId, q]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const announce = useStore((s) => s.announce);
+  const { busy, run } = useAction();
 
   async function move(key: string, target: { column: string; before?: string; after?: string }, said: string) {
     setError(null);
@@ -156,13 +154,13 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
   }
 
   async function create(column: string) {
-    if (!title.trim()) return setAdding(null);
-    try {
-      await api.post("/tickets", { project: projectId, title: title.trim(), column, ...(repo ? { repo } : {}), ...(epic ? { epic } : {}) });
-      setTitle("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+    const said = title.trim();
+    if (!said) return setAdding(null);
+    await run("ticket", () => api.post<Ticket>("/tickets", { project: projectId, title: said, column, ...(repo ? { repo } : {}), ...(epic ? { epic } : {}) }).then((t) => (setTitle((now) => (now.trim() === said ? "" : now)), t)), {
+      done: (t) => ({ title: `${t.key} added`, detail: said }),
+      failed: "The ticket wasn't added",
+      onError: setError,
+    });
   }
 
   return (
@@ -230,6 +228,11 @@ function Board({ projectId, repos }: { projectId: string; repos: Repo[] }) {
                       onBlur={() => !title && setAdding(null)}
                       onKeyDown={(e) => e.key === "Escape" && setAdding(null)}
                     />
+                    {busy("ticket") && (
+                      <span className="saving label">
+                        <Loader size={12} className="spin" aria-hidden="true" /> Adding…
+                      </span>
+                    )}
                   </form>
                 ) : (
                   <button className="add-card ghost" onClick={() => setAdding(c.id)}>
@@ -342,17 +345,31 @@ function CardFace({ t, repos, epics }: { t: Ticket; repos: Repo[]; epics: BoardD
 // ---------- code ----------
 
 function Code({ projectId }: { projectId: string }) {
-  const [fetching, setFetching] = useState(false);
-  const { data, error } = useData(() => api.get<RepoStatus[]>(`/projects/${projectId}/code${fetching ? "?fetch=1" : ""}`).finally(() => setFetching(false)), [projectId, fetching]);
+  const { busy, run } = useAction();
+  const { data, error, reload } = useData(() => api.get<RepoStatus[]>(`/projects/${projectId}/code`), [projectId]);
+  const fetchAll = () =>
+    run(
+      "fetch",
+      async () => {
+        const list = await api.get<RepoStatus[]>(`/projects/${projectId}/code?fetch=1`);
+        // What did arrive shows even when another repo's remote couldn't be reached.
+        reload();
+        // A repo with no remote has nothing to fetch, so its error isn't news.
+        const unread = list.filter((r) => !r.git || (r.git.error && r.git.repo)).map((r) => r.repo.name);
+        if (unread.length) throw new Error(`Couldn't fetch ${unread.join(", ")}.`);
+        return list.length;
+      },
+      { done: (n) => ({ title: "Fetch finished", detail: `${n} repo${n === 1 ? "" : "s"} read again.` }), failed: "The fetch didn't finish" },
+    );
   return (
     <div className="section">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h3>
           <Mark /> Repositories
         </h3>
-        <button onClick={() => setFetching(true)} disabled={fetching}>
-          <RefreshCw size={14} className={fetching ? "spin" : ""} aria-hidden="true" /> Fetch
-        </button>
+        <ActionButton icon={RefreshCw} busy={busy("fetch")} busyText="Fetching…" onClick={() => void fetchAll()}>
+          Fetch
+        </ActionButton>
       </div>
       <ErrorLine error={error} />
       {!data && <p className="dim">Reading git…</p>}
@@ -413,29 +430,31 @@ function Code({ projectId }: { projectId: string }) {
 // ---------- security ----------
 
 function Security({ projectId }: { projectId: string }) {
-  const [running, setRunning] = useState(false);
+  const { busy, run } = useAction();
   const [error, setError] = useState<string | null>(null);
   const { data, error: loadError } = useData(() => api.get<SecurityRow[]>(`/projects/${projectId}/security`), [projectId]);
-  async function audit() {
-    setRunning(true);
-    setError(null);
-    try {
-      for (const r of data ?? []) await api.post(`/repos/${r.repo.id}/audit`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setRunning(false);
-    }
-  }
+  const running = busy("audit");
+  const audit = () =>
+    run(
+      "audit",
+      async () => {
+        // An audit that couldn't run (no lockfile, say) is stored with its error, not thrown.
+        const unread: string[] = [];
+        for (const r of data ?? []) if ((await api.post<{ error: string | null }>(`/repos/${r.repo.id}/audit`)).error) unread.push(r.repo.name);
+        if (unread.length) throw new Error(`Couldn't audit ${unread.join(", ")}. The reason is under each repo.`);
+        return data?.length ?? 0;
+      },
+      { done: (n) => ({ title: "Audit finished", detail: `${n} repo${n === 1 ? "" : "s"} checked.` }), failed: "The audit didn't finish", onError: setError },
+    );
   return (
     <div className="section">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h3>
           <Mark /> Dependency advisories
         </h3>
-        <button className="primary" onClick={() => void audit()} disabled={running}>
-          <ShieldCheck size={14} className={running ? "spin" : ""} aria-hidden="true" /> {running ? "Auditing…" : "Run audit"}
-        </button>
+        <ActionButton className="primary" icon={ShieldCheck} busy={running} busyText="Auditing…" onClick={() => void audit()}>
+          Run audit
+        </ActionButton>
       </div>
       <ErrorLine error={error ?? loadError} />
       {data?.map((r) => (
@@ -491,6 +510,7 @@ function Security({ projectId }: { projectId: string }) {
 function Epics({ projectId }: { projectId: string }) {
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useAction();
   const { data } = useData(() => api.get<BoardData>(`/projects/${projectId}/board`), [projectId]);
   const count = (id: string) => data?.columns.flatMap((c) => c.tickets).filter((t) => t.epic_id === id).length ?? 0;
   return (
@@ -502,14 +522,19 @@ function Epics({ projectId }: { projectId: string }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!title.trim()) return;
-          api.post("/epics", { project: projectId, title: title.trim() }).then(() => setTitle(""), (err: Error) => setError(err.message));
+          const said = title.trim();
+          if (!said) return;
+          void run("epic", () => api.post("/epics", { project: projectId, title: said }).then(() => setTitle((now) => (now.trim() === said ? "" : now))), {
+            done: () => ({ title: "Epic added", detail: said }),
+            failed: "The epic wasn't added",
+            onError: setError,
+          });
         }}
       >
         <input type="text" aria-label="New epic" placeholder="New epic" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <button type="submit">
-          <Plus size={14} aria-hidden="true" /> Add
-        </button>
+        <ActionButton type="submit" icon={Plus} busy={busy("epic")} busyText="Adding…">
+          Add
+        </ActionButton>
       </form>
       <ErrorLine error={error} />
       <ul className="list">
@@ -518,7 +543,19 @@ function Epics({ projectId }: { projectId: string }) {
             <span>
               <b>{e.title}</b> <span className="dim">· {count(e.id)} tickets</span>
             </span>
-            <button onClick={() => void api.patch(`/epics/${e.id}`, { status: e.status === "done" ? "open" : "done" })}>{e.status === "done" ? "Reopen" : "Mark done"}</button>
+            <ActionButton
+              busy={busy(`epic-${e.id}`)}
+              busyText="Saving…"
+              onClick={() =>
+                void run(`epic-${e.id}`, () => api.patch(`/epics/${e.id}`, { status: e.status === "done" ? "open" : "done" }), {
+                  done: () => ({ title: e.status === "done" ? "Epic reopened" : "Epic marked done", detail: e.title }),
+                  failed: "The epic wasn't changed",
+                  onError: setError,
+                })
+              }
+            >
+              {e.status === "done" ? "Reopen" : "Mark done"}
+            </ActionButton>
           </li>
         ))}
       </ul>
@@ -530,6 +567,7 @@ function Epics({ projectId }: { projectId: string }) {
 
 function Repos({ project }: { project: { id: string; name: string; repos: Repo[] } }) {
   const [adding, setAdding] = useState(false);
+  const { busy, run } = useAction();
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="section">
@@ -552,13 +590,19 @@ function Repos({ project }: { project: { id: string; name: string; repos: Repo[]
               </span>
               {r.projects && r.projects.length > 1 && <span className="dim"> · also in {r.projects.filter((p) => p.id !== project.id).map((p) => p.name).join(", ")}</span>}
             </span>
-            <button
+            <ActionButton
               className="icon"
+              icon={Trash2}
+              busy={busy(`remove-${r.id}`)}
               aria-label={`Remove ${r.name} from ${project.name}`}
-              onClick={() => api.del(`/projects/${project.id}/repos/${r.id}`).catch((e: Error) => setError(e.message))}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-            </button>
+              onClick={() =>
+                void run(`remove-${r.id}`, () => api.del(`/projects/${project.id}/repos/${r.id}`), {
+                  done: () => ({ title: `${r.name} removed from ${project.name}`, detail: "The folder on disk wasn't touched." }),
+                  failed: `${r.name} wasn't removed`,
+                  onError: setError,
+                })
+              }
+            />
           </li>
         ))}
       </ul>
